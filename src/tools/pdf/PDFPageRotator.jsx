@@ -8,10 +8,12 @@ export default function PDFPageRotator() {
   const [pageScope, setPageScope] = useState('all'); // 'all' or 'odd' or 'even'
   const [loading, setLoading] = useState(false);
   const [resultUrl, setResultUrl] = useState(null);
+  const [error, setError] = useState('');
 
   const rotatePDF = async () => {
     if (!file) return;
     setLoading(true);
+    setError('');
 
     try {
       const buffer = await file.arrayBuffer();
@@ -35,7 +37,7 @@ export default function PDFPageRotator() {
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
       setResultUrl(URL.createObjectURL(blob));
     } catch (err) {
-      alert(`Error rotating PDF: ${err.message}`);
+      setError(`Error rotating PDF: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -77,10 +79,12 @@ export default function PDFPageRotator() {
         <button className="btn btn-primary" onClick={rotatePDF} disabled={!file || loading}>
           {loading ? 'Processing Pages...' : 'Rotate PDF Pages'}
         </button>
-        <button className="btn btn-ghost" onClick={() => { setFile(null); setResultUrl(null); }}>
+        <button className="btn btn-ghost" onClick={() => { setFile(null); setResultUrl(null); setError(''); }}>
           <RotateCcw size={16} /> Reset
         </button>
       </div>
+
+      {error && <div className="notification notification-error" style={{ marginTop: 'var(--space-4)' }}>{error}</div>}
 
       {resultUrl && (
         <div className="tool-result" style={{ textAlign: 'center' }}>

@@ -45,10 +45,20 @@ export default function CountdownTimer() {
     };
   }, [running, remaining]);
 
+  const updateDuration = (h, m, s) => {
+    setHours(h);
+    setMinutes(m);
+    setSeconds(s);
+    const total = h * 3600 + m * 60 + s;
+    setTotalSeconds(total);
+    setRemaining(total);
+    setCompleted(false);
+  };
+
   const start = () => {
     const total = hours * 3600 + minutes * 60 + seconds;
     if (total <= 0) return;
-    if (!running && remaining === totalSeconds) {
+    if (remaining <= 0 || total !== totalSeconds) {
       setTotalSeconds(total);
       setRemaining(total);
     }
@@ -82,15 +92,15 @@ export default function CountdownTimer() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 'var(--space-4)', maxWidth: 400, margin: '0 auto var(--space-6)' }}>
           <div className="form-group" style={{ textAlign: 'center' }}>
             <label className="form-label">Hours</label>
-            <input type="number" min={0} max={99} className="input-field" style={{ textAlign: 'center', fontSize: '1.25rem' }} value={hours} onChange={e => setHours(Math.max(0, parseInt(e.target.value) || 0))} />
+            <input type="number" min={0} max={99} className="input-field" style={{ textAlign: 'center', fontSize: '1.25rem' }} value={hours} onChange={e => updateDuration(Math.max(0, parseInt(e.target.value) || 0), minutes, seconds)} />
           </div>
           <div className="form-group" style={{ textAlign: 'center' }}>
             <label className="form-label">Minutes</label>
-            <input type="number" min={0} max={59} className="input-field" style={{ textAlign: 'center', fontSize: '1.25rem' }} value={minutes} onChange={e => setMinutes(Math.max(0, parseInt(e.target.value) || 0))} />
+            <input type="number" min={0} max={59} className="input-field" style={{ textAlign: 'center', fontSize: '1.25rem' }} value={minutes} onChange={e => updateDuration(hours, Math.max(0, Math.min(59, parseInt(e.target.value) || 0)), seconds)} />
           </div>
           <div className="form-group" style={{ textAlign: 'center' }}>
             <label className="form-label">Seconds</label>
-            <input type="number" min={0} max={59} className="input-field" style={{ textAlign: 'center', fontSize: '1.25rem' }} value={seconds} onChange={e => setSeconds(Math.max(0, parseInt(e.target.value) || 0))} />
+            <input type="number" min={0} max={59} className="input-field" style={{ textAlign: 'center', fontSize: '1.25rem' }} value={seconds} onChange={e => updateDuration(hours, minutes, Math.max(0, Math.min(59, parseInt(e.target.value) || 0)))} />
           </div>
         </div>
       )}

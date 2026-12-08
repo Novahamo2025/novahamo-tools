@@ -1,5 +1,5 @@
-import { useState, useRef } from 'react';
-import { Download, RotateCcw, PenTool } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
+import { Download, RotateCcw } from 'lucide-react';
 import { PDFDocument } from 'pdf-lib';
 
 export default function PDFSignature() {
@@ -11,27 +11,46 @@ export default function PDFSignature() {
   const [isDrawing, setIsDrawing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [resultUrl, setResultUrl] = useState(null);
+  const [error, setError] = useState('');
   const sigCanvasRef = useRef(null);
 
-  // Drawing handlers
+  useEffect(() => {
+    return () => {
+      if (resultUrl) URL.revokeObjectURL(resultUrl);
+    };
+  }, [resultUrl]);
+
+  const getCanvasPoint = (e) => {
+    const canvas = sigCanvasRef.current;
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: (clientX - rect.left) * (canvas.width / rect.width),
+      y: (clientY - rect.top) * (canvas.height / rect.height),
+    };
+  };
+
   const startDrawing = (e) => {
+    if (e.touches) e.preventDefault();
     setIsDrawing(true);
     const canvas = sigCanvasRef.current;
     const ctx = canvas.getContext('2d');
-    const rect = canvas.getBoundingClientRect();
+    const pt = getCanvasPoint(e);
     ctx.beginPath();
-    ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
+    ctx.moveTo(pt.x, pt.y);
   };
 
   const draw = (e) => {
     if (!isDrawing) return;
+    if (e.touches) e.preventDefault();
     const canvas = sigCanvasRef.current;
     const ctx = canvas.getContext('2d');
-    const rect = canvas.getBoundingClientRect();
+    const pt = getCanvasPoint(e);
     ctx.lineWidth = 2.5;
     ctx.lineCap = 'round';
-    ctx.strokeStyle = '#1E3A8A'; // Blue ink
-    ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
+    ctx.strokeStyle = '#1E3A8A';
+    ctx.lineTo(pt.x, pt.y);
     ctx.stroke();
   };
 
@@ -54,16 +73,29 @@ export default function PDFSignature() {
   const handleUploadSignature = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      setSignatureData(evt.target.result);
+    setError('');
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      setSignatureData(canvas.toDataURL('image/png'));
+      URL.revokeObjectURL(url);
     };
-    reader.readAsDataURL(f);
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      setError('Could not load uploaded signature image.');
+    };
+    img.src = url;
   };
 
   const applySignature = async () => {
     if (!file || !signatureData) return;
     setLoading(true);
+    setError('');
 
     try {
       const pdfBuffer = await file.arrayBuffer();
@@ -73,11 +105,9 @@ export default function PDFSignature() {
       const targetIdx = Math.max(0, Math.min(pages.length - 1, pageNumber - 1));
       const targetPage = pages[targetIdx];
 
-      // Convert data URL to bytes
       const sigImageBytes = await fetch(signatureData).then(res => res.arrayBuffer());
       const sigImage = await pdfDoc.embedPng(sigImageBytes);
 
-      // Embed signature at scale
       const sigDims = sigImage.scale(0.5);
       targetPage.drawImage(sigImage, {
         x: posX,
@@ -88,9 +118,10 @@ export default function PDFSignature() {
 
       const pdfBytes = await pdfDoc.save();
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+      if (resultUrl) URL.revokeObjectURL(resultUrl);
       setResultUrl(URL.createObjectURL(blob));
     } catch (err) {
-      alert('Error embedding signature: ' + err.message);
+      setError('Error embedding signature: ' + err.message);
     } finally {
       setLoading(false);
     }
@@ -104,13 +135,13 @@ export default function PDFSignature() {
           type="file"
           accept="application/pdf"
           className="input-field"
-          onChange={e => { setFile(e.target.files?.[0]); setResultUrl(null); }}
+          onChange={e => { setFile(e.target.files?.[0]); setResultUrl(null); setError(''); }}
         />
       </div>
 
       <div className="form-group">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-2)' }}>
-          <label className="form-label" style={{ marginBottom: 0 }}>2. Draw Signature Pad (or Upload PNG below)</label>
+          <label className="form-label" style={{ marginBottom: 0 }}>2. Draw Signature Pad (or Upload PNG/JPG below)</label>
           <button className="btn btn-ghost btn-sm" onClick={clearSignature}>Clear Pad</button>
         </div>
         <canvas
@@ -121,16 +152,20 @@ export default function PDFSignature() {
           onMouseMove={draw}
           onMouseUp={stopDrawing}
           onMouseLeave={stopDrawing}
+          onTouchStart={startDrawing}
+          onTouchMove={draw}
+          onTouchEnd={stopDrawing}
           style={{
             border: '2px dashed var(--color-border)',
             borderRadius: 'var(--radius-md)',
             backgroundColor: '#FFFFFF',
             cursor: 'crosshair',
-            touchAction: 'none'
+            touchAction: 'none',
+            maxWidth: '100%',
           }}
         />
         <div style={{ marginTop: 'var(--space-2)' }}>
-          <input type="file" accept="image/png,image/jpeg" onChange={handleUploadSignature} className="input-field" style={{ fontSize: '0.8125rem' }} />
+          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleUploadSignature} className="input-field" style={{ fontSize: '0.8125rem' }} />
         </div>
       </div>
 
@@ -169,10 +204,12 @@ export default function PDFSignature() {
         <button className="btn btn-primary" onClick={applySignature} disabled={!file || !signatureData || loading}>
           {loading ? 'Embedding Signature...' : 'Stamp Signature on PDF'}
         </button>
-        <button className="btn btn-ghost" onClick={() => { setFile(null); clearSignature(); setResultUrl(null); }}>
+        <button className="btn btn-ghost" onClick={() => { setFile(null); clearSignature(); setResultUrl(null); setError(''); }}>
           <RotateCcw size={16} /> Reset
         </button>
       </div>
+
+      {error && <div className="notification notification-error" style={{ marginTop: 'var(--space-4)' }}>{error}</div>}
 
       {resultUrl && (
         <div className="tool-result" style={{ textAlign: 'center' }}>

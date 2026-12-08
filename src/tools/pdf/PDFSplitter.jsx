@@ -106,11 +106,11 @@ export default function PDFSplitter() {
         Split a PDF by extracting specific pages. Upload a PDF, specify page ranges, and download the result.
       </p>
 
-      <div className="upload-area" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); handleFile(e); }}>
+      <label className="upload-area" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); handleFile(e); }}>
         <Upload size={32} />
-        <p>Drag & drop a PDF here, or click to browse</p>
-        <input type="file" accept=".pdf" onChange={handleFile} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }} />
-      </div>
+        <p>Drag &amp; drop a PDF here, or click to browse</p>
+        <input type="file" accept=".pdf,application/pdf" onChange={handleFile} hidden />
+      </label>
 
       {file && (
         <div className="card">

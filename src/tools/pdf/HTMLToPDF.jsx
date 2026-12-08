@@ -14,31 +14,33 @@ export default function HTMLToPDF() {
 </table>
 <p style="text-align:right;"><strong>Total Due: $515.00</strong></p>`);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const convertHTML = async () => {
     if (!htmlContent.trim()) return;
     setLoading(true);
+    setError('');
 
+    let container = null;
     try {
       const doc = new jsPDF('p', 'pt', 'a4');
-      const container = document.createElement('div');
+      container = document.createElement('div');
       container.innerHTML = htmlContent;
-      container.style.width = '550px';
-      container.style.padding = '20px';
-      container.style.fontFamily = 'Helvetica, Arial, sans-serif';
+      container.style.cssText = 'position:fixed;left:-9999px;top:0;width:550px;padding:20px;font-family:Helvetica,Arial,sans-serif;background:#fff;color:#000;';
       document.body.appendChild(container);
 
       await doc.html(container, {
         x: 20,
         y: 20,
         callback: function (pdf) {
-          document.body.removeChild(container);
+          if (container && container.parentNode) container.parentNode.removeChild(container);
           pdf.save('html_export.pdf');
           setLoading(false);
         },
       });
     } catch (err) {
-      alert('HTML to PDF rendering error: ' + err.message);
+      if (container && container.parentNode) container.parentNode.removeChild(container);
+      setError('HTML to PDF rendering error: ' + err.message);
       setLoading(false);
     }
   };
@@ -61,10 +63,11 @@ export default function HTMLToPDF() {
         <button className="btn btn-primary" onClick={convertHTML} disabled={!htmlContent.trim() || loading}>
           <Download size={16} /> {loading ? 'Rendering PDF...' : 'Convert & Download PDF'}
         </button>
-        <button className="btn btn-ghost" onClick={() => setHtmlContent('')}>
+        <button className="btn btn-ghost" onClick={() => { setHtmlContent(''); setError(''); }}>
           <RotateCcw size={16} /> Clear
         </button>
       </div>
+      {error && <div className="notification notification-error" style={{ marginTop: 'var(--space-4)' }}>{error}</div>}
     </div>
   );
 }

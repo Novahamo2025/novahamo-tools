@@ -1,6 +1,7 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Download, Stamp, RotateCcw, AlertCircle } from 'lucide-react';
 import { formatDuration, formatFileSize } from '../../utils/formatters';
+import { recordCanvasFromVideo } from '../../utils/videoProcessor';
 
 export default function VideoOverlay() {
   const [videoFile, setVideoFile] = useState(null);
@@ -19,9 +20,14 @@ export default function VideoOverlay() {
 
   const videoRef = useRef(null);
 
+  useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl); }, [videoUrl]);
+  useEffect(() => () => { if (outputUrl) URL.revokeObjectURL(outputUrl); }, [outputUrl]);
+
   const handleVideoFile = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    if (outputUrl) URL.revokeObjectURL(outputUrl);
     setVideoFile(f);
     setOutputUrl(null);
     setError(null);
@@ -32,9 +38,17 @@ export default function VideoOverlay() {
     const f = e.target.files?.[0];
     if (!f) return;
     setOverlayImage(f);
+    const url = URL.createObjectURL(f);
     const img = new Image();
-    img.onload = () => setOverlayImgElement(img);
-    img.src = URL.createObjectURL(f);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      setOverlayImgElement(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      setError('Could not load overlay image.');
+    };
+    img.src = url;
   };
 
   const handleLoadedMetadata = () => {
@@ -53,86 +67,57 @@ export default function VideoOverlay() {
     setProgress(0);
     setError(null);
 
-    const video = videoRef.current;
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 360;
-    const ctx = canvas.getContext('2d');
-
-    const mimeType = 'video/webm';
-    const stream = canvas.captureStream(30);
-
     try {
-      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const source = audioCtx.createMediaElementSource(video);
-      const dest = audioCtx.createMediaStreamDestination();
-      source.connect(dest);
-      source.connect(audioCtx.destination);
-      if (dest.stream.getAudioTracks().length > 0) {
-        stream.addTrack(dest.stream.getAudioTracks()[0]);
+      const video = videoRef.current;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 360;
+
+      const oWidth = Math.round(canvas.width * (overlayScale / 100));
+      const oHeight = Math.round(oWidth * ((overlayImgElement.naturalHeight || 1) / (overlayImgElement.naturalWidth || 1)));
+      const padding = 20;
+
+      let ox = padding;
+      let oy = padding;
+      if (position === 'top-right') {
+        ox = canvas.width - oWidth - padding;
+        oy = padding;
+      } else if (position === 'bottom-left') {
+        ox = padding;
+        oy = canvas.height - oHeight - padding;
+      } else if (position === 'bottom-right') {
+        ox = canvas.width - oWidth - padding;
+        oy = canvas.height - oHeight - padding;
+      } else if (position === 'center') {
+        ox = (canvas.width - oWidth) / 2;
+        oy = (canvas.height - oHeight) / 2;
       }
-    } catch {
-      // Audio optional
-    }
 
-    const recordedChunks = [];
-    const mediaRecorder = new MediaRecorder(stream, { mimeType });
-
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) recordedChunks.push(e.data);
-    };
-
-    mediaRecorder.onstop = () => {
-      const blob = new Blob(recordedChunks, { type: mimeType });
-      setOutputSize(blob.size);
-      setOutputUrl(URL.createObjectURL(blob));
-      setProcessing(false);
-      video.pause();
-    };
-
-    // Calculate watermark position
-    const oWidth = Math.round(canvas.width * (overlayScale / 100));
-    const oHeight = Math.round(oWidth * (overlayImgElement.naturalHeight / overlayImgElement.naturalWidth));
-    const padding = 20;
-
-    let ox = padding;
-    let oy = padding;
-
-    if (position === 'top-right') {
-      ox = canvas.width - oWidth - padding;
-      oy = padding;
-    } else if (position === 'bottom-left') {
-      ox = padding;
-      oy = canvas.height - oHeight - padding;
-    } else if (position === 'bottom-right') {
-      ox = canvas.width - oWidth - padding;
-      oy = canvas.height - oHeight - padding;
-    } else if (position === 'center') {
-      ox = (canvas.width - oWidth) / 2;
-      oy = (canvas.height - oHeight) / 2;
-    }
-
-    video.currentTime = 0;
-    video.onseeked = () => {
-      mediaRecorder.start();
-      video.play();
-
-      const interval = setInterval(() => {
-        if (video.currentTime >= duration || video.ended || video.paused) {
-          clearInterval(interval);
-          if (mediaRecorder.state === 'recording') {
-            mediaRecorder.stop();
-          }
-        } else {
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const { blob } = await recordCanvasFromVideo({
+        video,
+        canvas,
+        drawFrame: (ctx, vid, cvs) => {
+          ctx.drawImage(vid, 0, 0, cvs.width, cvs.height);
           ctx.save();
           ctx.globalAlpha = opacity;
           ctx.drawImage(overlayImgElement, ox, oy, oWidth, oHeight);
           ctx.restore();
-          setProgress(Math.min(100, Math.round((video.currentTime / duration) * 100)));
-        }
-      }, 1000 / 30);
-    };
+        },
+        startTime: 0,
+        endTime: duration,
+        fps: 30,
+        includeAudio: true,
+        onProgress: setProgress,
+      });
+
+      if (outputUrl) URL.revokeObjectURL(outputUrl);
+      setOutputSize(blob.size);
+      setOutputUrl(URL.createObjectURL(blob));
+    } catch (err) {
+      setError(err.message || 'Failed to apply overlay.');
+    } finally {
+      setProcessing(false);
+    }
   };
 
   const handleReset = () => {

@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { Download, RotateCcw, Info } from 'lucide-react';
-import * as pdfjsLib from 'pdfjs-dist';
+import pdfjsLib from '../../utils/pdfWorker';
 import * as XLSX from 'xlsx';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version || '4.4.168'}/pdf.worker.min.mjs`;
 
 export default function PDFToExcel() {
   const [file, setFile] = useState(null);

@@ -10,9 +10,11 @@ export default function FindReplace() {
   const [useRegex, setUseRegex] = useState(false);
   const [matchCount, setMatchCount] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState('');
 
   const handleReplace = () => {
     if (!findStr) return;
+    setError('');
     try {
       let regex;
       const flags = matchCase ? 'g' : 'gi';
@@ -30,7 +32,7 @@ export default function FindReplace() {
       const updated = text.replace(regex, replaceStr);
       setText(updated);
     } catch (err) {
-      alert('Regex Error: ' + err.message);
+      setError('Regex Error: ' + err.message);
     }
   };
 
@@ -91,10 +93,12 @@ export default function FindReplace() {
         }} disabled={!text}>
           <Copy size={16} /> {copied ? 'Copied' : 'Copy Text'}
         </button>
-        <button className="btn btn-ghost" onClick={() => { setText(''); setFindStr(''); setReplaceStr(''); setMatchCount(null); }}>
+        <button className="btn btn-ghost" onClick={() => { setText(''); setFindStr(''); setReplaceStr(''); setMatchCount(null); setError(''); }}>
           <RotateCcw size={16} /> Reset
         </button>
       </div>
+
+      {error && <div className="notification notification-error" style={{ marginTop: 'var(--space-4)' }}>{error}</div>}
 
       {matchCount !== null && (
         <div className="notification notification-info" style={{ marginTop: 'var(--space-4)' }}>

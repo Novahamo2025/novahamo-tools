@@ -60,7 +60,9 @@ export default function TypingSpeedTest() {
     setIsActive(false);
     setIsFinished(true);
 
-    const elapsedMinutes = (60 - timeLeft) / 60 || 1/60;
+    const elapsedMinutes = startTime
+      ? Math.max(1 / 60, (Date.now() - startTime) / 60000)
+      : (60 - timeLeft) / 60 || 1 / 60;
     let correctChars = 0;
 
     for (let i = 0; i < finalInput.length; i++) {

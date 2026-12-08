@@ -1,9 +1,7 @@
 import { useState, useCallback } from 'react';
 import { FileDown, Upload, FileText, RotateCcw, Info } from 'lucide-react';
-import * as pdfjsLib from 'pdfjs-dist';
+import pdfjsLib from '../../utils/pdfWorker';
 import { Document, Packer, Paragraph, TextRun } from 'docx';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs';
 
 const readFileAsArrayBuffer = (file) => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -110,11 +108,11 @@ export default function PDFToWord() {
         <span>Note: This tool extracts text only. Original formatting, images, and layout may not be preserved.</span>
       </div>
 
-      <div className="upload-area" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); handleFile(e); }}>
+      <label className="upload-area" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); handleFile(e); }}>
         <Upload size={32} />
-        <p>Drag & drop a PDF here, or click to browse</p>
-        <input type="file" accept=".pdf" onChange={handleFile} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }} />
-      </div>
+        <p>Drag &amp; drop a PDF here, or click to browse</p>
+        <input type="file" accept=".pdf,application/pdf" onChange={handleFile} hidden />
+      </label>
 
       {file && (
         <div className="card">

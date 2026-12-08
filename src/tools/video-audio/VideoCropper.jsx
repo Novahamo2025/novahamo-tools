@@ -1,6 +1,7 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Download, Crop, RotateCcw, AlertCircle } from 'lucide-react';
 import { formatDuration, formatFileSize } from '../../utils/formatters';
+import { recordCanvasFromVideo } from '../../utils/videoProcessor';
 
 export default function VideoCropper() {
   const [file, setFile] = useState(null);
@@ -15,9 +16,14 @@ export default function VideoCropper() {
 
   const videoRef = useRef(null);
 
+  useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl); }, [videoUrl]);
+  useEffect(() => () => { if (outputUrl) URL.revokeObjectURL(outputUrl); }, [outputUrl]);
+
   const handleFile = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    if (outputUrl) URL.revokeObjectURL(outputUrl);
     setFile(f);
     setOutputUrl(null);
     setError(null);
@@ -36,93 +42,64 @@ export default function VideoCropper() {
     setProgress(0);
     setError(null);
 
-    const video = videoRef.current;
-    const vw = video.videoWidth || 640;
-    const vh = video.videoHeight || 360;
-
-    let sx = 0, sy = 0, sw = vw, sh = vh;
-
-    if (aspectPreset === '1:1') {
-      const size = Math.min(vw, vh);
-      sx = Math.round((vw - size) / 2);
-      sy = Math.round((vh - size) / 2);
-      sw = size;
-      sh = size;
-    } else if (aspectPreset === '9:16') {
-      const targetW = Math.round((vh * 9) / 16);
-      if (targetW <= vw) {
-        sx = Math.round((vw - targetW) / 2);
-        sw = targetW;
-      } else {
-        const targetH = Math.round((vw * 16) / 9);
-        sy = Math.round((vh - targetH) / 2);
-        sh = targetH;
-      }
-    } else if (aspectPreset === '4:3') {
-      const targetW = Math.round((vh * 4) / 3);
-      if (targetW <= vw) {
-        sx = Math.round((vw - targetW) / 2);
-        sw = targetW;
-      } else {
-        const targetH = Math.round((vw * 3) / 4);
-        sy = Math.round((vh - targetH) / 2);
-        sh = targetH;
-      }
-    }
-
-    const canvas = document.createElement('canvas');
-    canvas.width = sw % 2 === 0 ? sw : sw - 1;
-    canvas.height = sh % 2 === 0 ? sh : sh - 1;
-    const ctx = canvas.getContext('2d');
-
-    const mimeType = 'video/webm';
-    const stream = canvas.captureStream(30);
-
     try {
-      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const source = audioCtx.createMediaElementSource(video);
-      const dest = audioCtx.createMediaStreamDestination();
-      source.connect(dest);
-      source.connect(audioCtx.destination);
-      if (dest.stream.getAudioTracks().length > 0) {
-        stream.addTrack(dest.stream.getAudioTracks()[0]);
+      const video = videoRef.current;
+      const vw = video.videoWidth || 640;
+      const vh = video.videoHeight || 360;
+
+      let sx = 0, sy = 0, sw = vw, sh = vh;
+
+      if (aspectPreset === '1:1') {
+        const size = Math.min(vw, vh);
+        sx = Math.round((vw - size) / 2);
+        sy = Math.round((vh - size) / 2);
+        sw = size;
+        sh = size;
+      } else if (aspectPreset === '9:16') {
+        const targetW = Math.round((vh * 9) / 16);
+        if (targetW <= vw) {
+          sx = Math.round((vw - targetW) / 2);
+          sw = targetW;
+        } else {
+          const targetH = Math.round((vw * 16) / 9);
+          sy = Math.round((vh - targetH) / 2);
+          sh = targetH;
+        }
+      } else if (aspectPreset === '4:3') {
+        const targetW = Math.round((vh * 4) / 3);
+        if (targetW <= vw) {
+          sx = Math.round((vw - targetW) / 2);
+          sw = targetW;
+        } else {
+          const targetH = Math.round((vw * 3) / 4);
+          sy = Math.round((vh - targetH) / 2);
+          sh = targetH;
+        }
       }
-    } catch {
-      // Audio optional
-    }
 
-    const recordedChunks = [];
-    const mediaRecorder = new MediaRecorder(stream, { mimeType });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(2, sw % 2 === 0 ? sw : sw - 1);
+      canvas.height = Math.max(2, sh % 2 === 0 ? sh : sh - 1);
 
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) recordedChunks.push(e.data);
-    };
+      const { blob } = await recordCanvasFromVideo({
+        video,
+        canvas,
+        drawFrame: (ctx, vid, cvs) => ctx.drawImage(vid, sx, sy, sw, sh, 0, 0, cvs.width, cvs.height),
+        startTime: 0,
+        endTime: duration,
+        fps: 30,
+        includeAudio: true,
+        onProgress: setProgress,
+      });
 
-    mediaRecorder.onstop = () => {
-      const blob = new Blob(recordedChunks, { type: mimeType });
+      if (outputUrl) URL.revokeObjectURL(outputUrl);
       setOutputSize(blob.size);
       setOutputUrl(URL.createObjectURL(blob));
+    } catch (err) {
+      setError(err.message || 'Video crop failed.');
+    } finally {
       setProcessing(false);
-      video.pause();
-    };
-
-    video.currentTime = 0;
-    video.onseeked = () => {
-      mediaRecorder.start();
-      video.play();
-
-      const interval = setInterval(() => {
-        if (video.currentTime >= duration || video.ended || video.paused) {
-          clearInterval(interval);
-          if (mediaRecorder.state === 'recording') {
-            mediaRecorder.stop();
-          }
-        } else {
-          ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-          setProgress(Math.min(100, Math.round((video.currentTime / duration) * 100)));
-        }
-      }, 1000 / 30);
-    };
+    }
   };
 
   const handleReset = () => {

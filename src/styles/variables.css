@@ -160,4 +160,9 @@
   /* Container & Layout */
   --container-max: 1280px;
   --header-height: 68px;
+
+  /* Compatibility aliases used inside tool components */
+  --border-color: var(--color-border);
+  --text-secondary: var(--color-text-secondary);
+  --primary-color: var(--color-primary);
 }

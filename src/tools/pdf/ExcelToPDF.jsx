@@ -7,6 +7,7 @@ export default function ExcelToPDF() {
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [tableData, setTableData] = useState([]);
+  const [allRows, setAllRows] = useState([]);
   const [error, setError] = useState('');
 
   const handleFile = async (e) => {
@@ -21,6 +22,7 @@ export default function ExcelToPDF() {
       const firstSheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[firstSheetName];
       const json = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+      setAllRows(json);
       setTableData(json.slice(0, 30)); // Preview first 30 rows
     } catch (err) {
       setError(`Failed to read spreadsheet: ${err.message}`);
@@ -28,8 +30,9 @@ export default function ExcelToPDF() {
   };
 
   const convertToPDF = () => {
-    if (!file || tableData.length === 0) return;
+    if (!file || allRows.length === 0) return;
     setLoading(true);
+    setError('');
 
     try {
       const doc = new jsPDF('landscape');
@@ -41,8 +44,8 @@ export default function ExcelToPDF() {
       const margin = 14;
       const lineHeight = 7;
 
-      for (let r = 0; r < tableData.length; r++) {
-        const row = tableData[r];
+      for (let r = 0; r < allRows.length; r++) {
+        const row = allRows[r] || [];
         if (y > 190) {
           doc.addPage('landscape');
           y = 20;
@@ -59,7 +62,7 @@ export default function ExcelToPDF() {
 
       doc.save((file.name.replace(/\.[^/.]+$/, '') || 'spreadsheet') + '.pdf');
     } catch (err) {
-      alert(`Error generating PDF: ${err.message}`);
+      setError(`Error generating PDF: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -81,7 +84,7 @@ export default function ExcelToPDF() {
         <button className="btn btn-primary" onClick={convertToPDF} disabled={!file || tableData.length === 0 || loading}>
           {loading ? 'Compiling PDF...' : 'Convert to PDF Document'}
         </button>
-        <button className="btn btn-ghost" onClick={() => { setFile(null); setTableData([]); setError(''); }}>
+        <button className="btn btn-ghost" onClick={() => { setFile(null); setTableData([]); setAllRows([]); setError(''); }}>
           <RotateCcw size={16} /> Reset
         </button>
       </div>

@@ -1,6 +1,7 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Download, RotateCw, RotateCcw, AlertCircle } from 'lucide-react';
 import { formatDuration, formatFileSize } from '../../utils/formatters';
+import { recordCanvasFromVideo } from '../../utils/videoProcessor';
 
 export default function VideoRotator() {
   const [file, setFile] = useState(null);
@@ -15,9 +16,14 @@ export default function VideoRotator() {
 
   const videoRef = useRef(null);
 
+  useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl); }, [videoUrl]);
+  useEffect(() => () => { if (outputUrl) URL.revokeObjectURL(outputUrl); }, [outputUrl]);
+
   const handleFile = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    if (outputUrl) URL.revokeObjectURL(outputUrl);
     setFile(f);
     setOutputUrl(null);
     setError(null);
@@ -36,82 +42,55 @@ export default function VideoRotator() {
     setProgress(0);
     setError(null);
 
-    const video = videoRef.current;
-    const canvas = document.createElement('canvas');
-    const vw = video.videoWidth || 640;
-    const vh = video.videoHeight || 360;
-
-    if (angle === 90 || angle === 270) {
-      canvas.width = vh;
-      canvas.height = vw;
-    } else {
-      canvas.width = vw;
-      canvas.height = vh;
-    }
-
-    const ctx = canvas.getContext('2d');
-    const mimeType = 'video/webm';
-    const stream = canvas.captureStream(30);
-
     try {
-      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const source = audioCtx.createMediaElementSource(video);
-      const dest = audioCtx.createMediaStreamDestination();
-      source.connect(dest);
-      source.connect(audioCtx.destination);
-      if (dest.stream.getAudioTracks().length > 0) {
-        stream.addTrack(dest.stream.getAudioTracks()[0]);
+      const video = videoRef.current;
+      const canvas = document.createElement('canvas');
+      const vw = video.videoWidth || 640;
+      const vh = video.videoHeight || 360;
+
+      if (angle === 90 || angle === 270) {
+        canvas.width = vh;
+        canvas.height = vw;
+      } else {
+        canvas.width = vw;
+        canvas.height = vh;
       }
-    } catch {
-      // Audio tracks optional
-    }
 
-    const recordedChunks = [];
-    const mediaRecorder = new MediaRecorder(stream, { mimeType });
-
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) recordedChunks.push(e.data);
-    };
-
-    mediaRecorder.onstop = () => {
-      const blob = new Blob(recordedChunks, { type: mimeType });
-      setOutputSize(blob.size);
-      setOutputUrl(URL.createObjectURL(blob));
-      setProcessing(false);
-      video.pause();
-    };
-
-    video.currentTime = 0;
-    video.onseeked = () => {
-      mediaRecorder.start();
-      video.play();
-
-      const interval = setInterval(() => {
-        if (video.currentTime >= duration || video.ended || video.paused) {
-          clearInterval(interval);
-          if (mediaRecorder.state === 'recording') {
-            mediaRecorder.stop();
-          }
-        } else {
+      const { blob } = await recordCanvasFromVideo({
+        video,
+        canvas,
+        drawFrame: (ctx, vid, cvs) => {
           ctx.save();
           if (angle === 90) {
-            ctx.translate(canvas.width, 0);
+            ctx.translate(cvs.width, 0);
             ctx.rotate((90 * Math.PI) / 180);
-            ctx.drawImage(video, 0, 0, vw, vh);
+            ctx.drawImage(vid, 0, 0, vw, vh);
           } else if (angle === 180) {
-            ctx.translate(canvas.width, canvas.height);
+            ctx.translate(cvs.width, cvs.height);
             ctx.rotate((180 * Math.PI) / 180);
-            ctx.drawImage(video, 0, 0, vw, vh);
+            ctx.drawImage(vid, 0, 0, vw, vh);
           } else if (angle === 270) {
-            ctx.translate(0, canvas.height);
+            ctx.translate(0, cvs.height);
             ctx.rotate((270 * Math.PI) / 180);
-            ctx.drawImage(video, 0, 0, vw, vh);
+            ctx.drawImage(vid, 0, 0, vw, vh);
           }
           ctx.restore();
-          setProgress(Math.min(100, Math.round((video.currentTime / duration) * 100)));
-        }
-      }, 1000 / 30);
-    };
+        },
+        startTime: 0,
+        endTime: duration,
+        fps: 30,
+        includeAudio: true,
+        onProgress: setProgress,
+      });
+
+      if (outputUrl) URL.revokeObjectURL(outputUrl);
+      setOutputSize(blob.size);
+      setOutputUrl(URL.createObjectURL(blob));
+    } catch (err) {
+      setError(err.message || 'Video rotation failed.');
+    } finally {
+      setProcessing(false);
+    }
   };
 
   const handleReset = () => {

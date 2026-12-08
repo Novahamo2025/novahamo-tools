@@ -1,6 +1,7 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Download, Music, RotateCcw, AlertCircle } from 'lucide-react';
 import { formatDuration, formatFileSize } from '../../utils/formatters';
+import { recordCanvasFromVideo } from '../../utils/videoProcessor';
 
 export default function AddAudioToVideo() {
   const [videoFile, setVideoFile] = useState(null);
@@ -17,9 +18,15 @@ export default function AddAudioToVideo() {
   const videoRef = useRef(null);
   const audioRef = useRef(null);
 
+  useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl); }, [videoUrl]);
+  useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); }, [audioUrl]);
+  useEffect(() => () => { if (outputUrl) URL.revokeObjectURL(outputUrl); }, [outputUrl]);
+
   const handleVideoFile = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    if (outputUrl) URL.revokeObjectURL(outputUrl);
     setVideoFile(f);
     setOutputUrl(null);
     setError(null);
@@ -29,6 +36,8 @@ export default function AddAudioToVideo() {
   const handleAudioFile = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
+    if (outputUrl) URL.revokeObjectURL(outputUrl);
     setAudioFile(f);
     setOutputUrl(null);
     setError(null);
@@ -51,66 +60,33 @@ export default function AddAudioToVideo() {
     setProgress(0);
     setError(null);
 
-    const video = videoRef.current;
-    const audio = audioRef.current;
-
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 360;
-    const ctx = canvas.getContext('2d');
-
-    const mimeType = 'video/webm';
-    const stream = canvas.captureStream(30);
-
     try {
-      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const audioSource = audioCtx.createMediaElementSource(audio);
-      const audioDest = audioCtx.createMediaStreamDestination();
-      audioSource.connect(audioDest);
-      audioSource.connect(audioCtx.destination);
-      if (audioDest.stream.getAudioTracks().length > 0) {
-        stream.addTrack(audioDest.stream.getAudioTracks()[0]);
-      }
-    } catch {
-      // Audio optional
-    }
+      const video = videoRef.current;
+      const audio = audioRef.current;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 360;
 
-    const recordedChunks = [];
-    const mediaRecorder = new MediaRecorder(stream, { mimeType });
+      const { blob } = await recordCanvasFromVideo({
+        video,
+        canvas,
+        drawFrame: (ctx, vid, cvs) => ctx.drawImage(vid, 0, 0, cvs.width, cvs.height),
+        startTime: 0,
+        endTime: duration,
+        fps: 30,
+        includeAudio: true,
+        audioElement: audio,
+        onProgress: setProgress,
+      });
 
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) recordedChunks.push(e.data);
-    };
-
-    mediaRecorder.onstop = () => {
-      const blob = new Blob(recordedChunks, { type: mimeType });
+      if (outputUrl) URL.revokeObjectURL(outputUrl);
       setOutputSize(blob.size);
       setOutputUrl(URL.createObjectURL(blob));
+    } catch (err) {
+      setError(err.message || 'Failed to add audio to video.');
+    } finally {
       setProcessing(false);
-      video.pause();
-      audio.pause();
-    };
-
-    video.currentTime = 0;
-    audio.currentTime = 0;
-
-    video.onseeked = () => {
-      mediaRecorder.start();
-      video.play();
-      audio.play();
-
-      const interval = setInterval(() => {
-        if (video.currentTime >= duration || video.ended || video.paused) {
-          clearInterval(interval);
-          if (mediaRecorder.state === 'recording') {
-            mediaRecorder.stop();
-          }
-        } else {
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          setProgress(Math.min(100, Math.round((video.currentTime / duration) * 100)));
-        }
-      }, 1000 / 30);
-    };
+    }
   };
 
   const handleReset = () => {

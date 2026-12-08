@@ -9,48 +9,66 @@ export default function CustomQRDesigner() {
   const [size, setSize] = useState(300);
   const [ecl, setEcl] = useState('M');
   const [generated, setGenerated] = useState(false);
+  const [error, setError] = useState('');
   const canvasRef = useRef(null);
-  const logoRef = useRef(null);
   const [logoFile, setLogoFile] = useState(null);
 
   const generate = useCallback(async () => {
-    if (!text.trim()) return;
+    if (!text.trim() || !canvasRef.current) return;
+    setError('');
     try {
       await QRCode.toCanvas(canvasRef.current, text, {
-        width: size, margin: 2,
+        width: size,
+        margin: 2,
         errorCorrectionLevel: ecl,
         color: { dark: fgColor, light: bgColor },
       });
+
       if (logoFile) {
-        const ctx = canvasRef.current.getContext('2d');
-        const img = new Image();
-        img.onload = () => {
-          const logoSize = size * 0.2;
-          const x = (size - logoSize) / 2;
-          ctx.fillStyle = bgColor;
-          ctx.fillRect(x - 4, x - 4, logoSize + 8, logoSize + 8);
-          ctx.drawImage(img, x, x, logoSize, logoSize);
-        };
-        img.src = URL.createObjectURL(logoFile);
+        const logoUrl = URL.createObjectURL(logoFile);
+        await new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => {
+            const ctx = canvasRef.current.getContext('2d');
+            const logoSize = size * 0.2;
+            const x = (size - logoSize) / 2;
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(x - 4, x - 4, logoSize + 8, logoSize + 8);
+            ctx.drawImage(img, x, x, logoSize, logoSize);
+            URL.revokeObjectURL(logoUrl);
+            resolve();
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(logoUrl);
+            reject(new Error('Could not load selected logo image.'));
+          };
+          img.src = logoUrl;
+        });
       }
       setGenerated(true);
     } catch (err) {
-      alert('Error: ' + err.message);
+      setError(err.message || 'Failed to generate QR code.');
     }
   }, [text, fgColor, bgColor, size, ecl, logoFile]);
 
-  const download = (format) => {
+  const download = () => {
     if (!canvasRef.current) return;
-    const url = canvasRef.current.toDataURL(format === 'svg' ? 'image/png' : 'image/png');
+    const url = canvasRef.current.toDataURL('image/png');
     const a = document.createElement('a');
     a.href = url;
-    a.download = `qrcode.${format === 'svg' ? 'png' : 'png'}`;
+    a.download = 'qrcode.png';
     a.click();
   };
 
   const reset = () => {
-    setText(''); setGenerated(false); setLogoFile(null);
-    setFgColor('#000000'); setBgColor('#FFFFFF'); setSize(300); setEcl('M');
+    setText('');
+    setGenerated(false);
+    setLogoFile(null);
+    setError('');
+    setFgColor('#000000');
+    setBgColor('#FFFFFF');
+    setSize(300);
+    setEcl('M');
   };
 
   return (
@@ -70,7 +88,7 @@ export default function CustomQRDesigner() {
         </div>
         <div className="form-group">
           <label className="form-label">Size (px)</label>
-          <input type="number" className="input-field" min={128} max={1024} value={size} onChange={e => setSize(Number(e.target.value))} />
+          <input type="number" className="input-field" min={128} max={1024} value={size} onChange={e => setSize(Math.max(128, Math.min(1024, Number(e.target.value) || 300)))} />
         </div>
         <div className="form-group">
           <label className="form-label">Error Correction</label>
@@ -86,20 +104,22 @@ export default function CustomQRDesigner() {
         <label className="form-label">Logo (optional)</label>
         <input type="file" accept="image/*" onChange={e => setLogoFile(e.target.files?.[0] || null)} className="input-field" />
       </div>
-      <div className="notification notification-warning" style={{ marginBottom: 'var(--space-4)', backgroundColor: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.15)', color: 'var(--color-warning)' }}>
+      <div className="notification notification-warning" style={{ marginBottom: 'var(--space-4)' }}>
         <AlertTriangle size={16} /> Custom colors and logos may reduce QR scannability. Use high error correction with logos.
       </div>
       <div className="tool-actions">
         <button className="btn btn-primary" onClick={generate} disabled={!text.trim()}>Generate QR Code</button>
         <button className="btn btn-ghost" onClick={reset}><RotateCcw size={16} /> Reset</button>
       </div>
+      {error && <div className="notification notification-error" style={{ marginTop: 'var(--space-4)' }}>{error}</div>}
       <div className="tool-result" style={{ textAlign: 'center', display: generated ? 'block' : 'none' }}>
-        <canvas ref={canvasRef} style={{ maxWidth: '100%', borderRadius: 'var(--radius-md)' }} />
-        <div className="tool-actions" style={{ justifyContent: 'center' }}>
-          <button className="btn btn-primary" onClick={() => download('png')}><Download size={16} /> Download PNG</button>
-        </div>
+        <canvas ref={canvasRef} style={{ maxWidth: '100%', borderRadius: 'var(--radius-md)', display: generated ? 'inline-block' : 'none' }} />
+        {generated && (
+          <div className="tool-actions" style={{ justifyContent: 'center' }}>
+            <button className="btn btn-primary" onClick={download}><Download size={16} /> Download PNG</button>
+          </div>
+        )}
       </div>
-      {!generated && <canvas ref={canvasRef} style={{ display: 'none' }} />}
     </div>
   );
 }

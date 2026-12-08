@@ -2,10 +2,11 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { Upload, Download, RotateCcw, Crop, Move } from 'lucide-react';
 
 const loadImage = (file) => new Promise((resolve, reject) => {
+  const url = URL.createObjectURL(file);
   const img = new Image();
-  img.onload = () => resolve(img);
-  img.onerror = reject;
-  img.src = URL.createObjectURL(file);
+  img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+  img.onerror = (err) => { URL.revokeObjectURL(url); reject(err); };
+  img.src = url;
 });
 
 export default function ImageCropper() {
@@ -58,26 +59,34 @@ export default function ImageCropper() {
     ctx.setLineDash([]);
   }, [img, cropX, cropY, cropW, cropH]);
 
+  const getImgCoords = (e) => {
+    const rect = canvasRef.current.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: Math.max(0, Math.min(img.width, (clientX - rect.left) * (img.width / rect.width))),
+      y: Math.max(0, Math.min(img.height, (clientY - rect.top) * (img.height / rect.height))),
+    };
+  };
+
   const handleMouseDown = (e) => {
     if (!img) return;
-    const rect = canvasRef.current.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / scale.current;
-    const y = (e.clientY - rect.top) / scale.current;
+    if (e.touches) e.preventDefault();
+    const pt = getImgCoords(e);
     setDragging(true);
-    setDragStart({ x, y });
+    setDragStart(pt);
   };
 
   const handleMouseMove = (e) => {
     if (!dragging || !dragStart || !img) return;
-    const rect = canvasRef.current.getBoundingClientRect();
-    const x = Math.max(0, Math.min(img.width, (e.clientX - rect.left) / scale.current));
-    const y = Math.max(0, Math.min(img.height, (e.clientY - rect.top) / scale.current));
+    if (e.touches) e.preventDefault();
+    const { x, y } = getImgCoords(e);
     const nx = Math.min(dragStart.x, x);
     const ny = Math.min(dragStart.y, y);
     setCropX(Math.round(nx));
     setCropY(Math.round(ny));
-    setCropW(Math.round(Math.abs(x - dragStart.x)));
-    setCropH(Math.round(Math.abs(y - dragStart.y)));
+    setCropW(Math.max(1, Math.round(Math.abs(x - dragStart.x))));
+    setCropH(Math.max(1, Math.round(Math.abs(y - dragStart.y))));
   };
 
   const handleMouseUp = () => setDragging(false);
@@ -125,7 +134,17 @@ export default function ImageCropper() {
             <p style={{ fontSize: '0.85rem', opacity: 0.7, marginBottom: '0.5rem' }}>
               <Move size={14} style={{ verticalAlign: 'middle' }} /> Drag on the image to select crop area
             </p>
-            <canvas ref={canvasRef} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} style={{ cursor: 'crosshair', display: 'block', maxWidth: '100%' }} />
+            <canvas
+              ref={canvasRef}
+              onMouseDown={handleMouseDown}
+              onMouseMove={handleMouseMove}
+              onMouseUp={handleMouseUp}
+              onMouseLeave={handleMouseUp}
+              onTouchStart={handleMouseDown}
+              onTouchMove={handleMouseMove}
+              onTouchEnd={handleMouseUp}
+              style={{ cursor: 'crosshair', display: 'block', maxWidth: '100%', touchAction: 'none' }}
+            />
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '0.5rem' }}>

@@ -7,10 +7,12 @@ export default function JPGToPDF() {
   const [orientation, setOrientation] = useState('p'); // 'p' (portrait) or 'l' (landscape)
   const [pageSize, setPageSize] = useState('a4');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const convertToPDF = async () => {
     if (files.length === 0) return;
     setLoading(true);
+    setError('');
 
     try {
       const doc = new jsPDF(orientation, 'pt', pageSize);
@@ -20,10 +22,11 @@ export default function JPGToPDF() {
 
         const file = files[i];
         const img = await new Promise((res, rej) => {
+          const url = URL.createObjectURL(file);
           const image = new Image();
-          image.onload = () => res(image);
-          image.onerror = rej;
-          image.src = URL.createObjectURL(file);
+          image.onload = () => { URL.revokeObjectURL(url); res(image); };
+          image.onerror = (e) => { URL.revokeObjectURL(url); rej(e); };
+          image.src = url;
         });
 
         const pageWidth = doc.internal.pageSize.getWidth();
@@ -47,7 +50,7 @@ export default function JPGToPDF() {
 
       doc.save('converted_images.pdf');
     } catch (err) {
-      alert('Error creating PDF: ' + err.message);
+      setError('Error creating PDF: ' + err.message);
     } finally {
       setLoading(false);
     }
@@ -88,10 +91,11 @@ export default function JPGToPDF() {
         <button className="btn btn-primary" onClick={convertToPDF} disabled={files.length === 0 || loading}>
           {loading ? 'Compiling PDF...' : `Convert ${files.length} Images to PDF`}
         </button>
-        <button className="btn btn-ghost" onClick={() => setFiles([])}>
+        <button className="btn btn-ghost" onClick={() => { setFiles([]); setError(''); }}>
           <RotateCcw size={16} /> Reset
         </button>
       </div>
+      {error && <div className="notification notification-error" style={{ marginTop: 'var(--space-4)' }}>{error}</div>}
     </div>
   );
 }

@@ -9,10 +9,12 @@ export default function PDFWatermark() {
   const [opacity, setOpacity] = useState(0.25);
   const [loading, setLoading] = useState(false);
   const [resultUrl, setResultUrl] = useState(null);
+  const [error, setError] = useState('');
 
   const applyWatermark = async () => {
     if (!file || !text.trim()) return;
     setLoading(true);
+    setError('');
 
     try {
       const buffer = await file.arrayBuffer();
@@ -40,7 +42,7 @@ export default function PDFWatermark() {
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
       setResultUrl(URL.createObjectURL(blob));
     } catch (err) {
-      alert(`Error watermarking PDF: ${err.message}`);
+      setError(`Error watermarking PDF: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -97,10 +99,12 @@ export default function PDFWatermark() {
         <button className="btn btn-primary" onClick={applyWatermark} disabled={!file || !text.trim() || loading}>
           {loading ? 'Applying Stamp...' : 'Add Watermark to All Pages'}
         </button>
-        <button className="btn btn-ghost" onClick={() => { setFile(null); setResultUrl(null); }}>
+        <button className="btn btn-ghost" onClick={() => { setFile(null); setResultUrl(null); setError(''); }}>
           <RotateCcw size={16} /> Reset
         </button>
       </div>
+
+      {error && <div className="notification notification-error" style={{ marginTop: 'var(--space-4)' }}>{error}</div>}
 
       {resultUrl && (
         <div className="tool-result" style={{ textAlign: 'center' }}>

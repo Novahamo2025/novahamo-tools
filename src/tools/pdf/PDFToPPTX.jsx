@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import { Download, RotateCcw, Info } from 'lucide-react';
-import * as pdfjsLib from 'pdfjs-dist';
+import pdfjsLib from '../../utils/pdfWorker';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version || '4.4.168'}/pdf.worker.min.mjs`;
 
 export default function PDFToPPTX() {
   const [file, setFile] = useState(null);

@@ -32,16 +32,19 @@ Check out [NovaHamo Technologies](https://www.novahamotechnologies.com/) for mor
     html = html.replace(/^## (.*$)/gim, '<h2>$1</h2>');
     html = html.replace(/^# (.*$)/gim, '<h1>$1</h1>');
 
-    // Blockquote
-    html = html.replace(/^\> (.*$)/gim, '<blockquote>$1</blockquote>');
+    // Blockquote (after HTML escaping `>` to `&gt;`)
+    html = html.replace(/^&gt; (.*$)/gim, '<blockquote>$1</blockquote>');
 
     // Bold & Italic
     html = html.replace(/\*\*\*(.*?)\*\*\*/gim, '<strong><em>$1</em></strong>');
     html = html.replace(/\*\*(.*?)\*\*/gim, '<strong>$1</strong>');
     html = html.replace(/\*(.*?)\*/gim, '<em>$1</em>');
 
-    // Links
-    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/gim, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    // Links (block javascript: / data: URLs)
+    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/gim, (_, label, href) => {
+      const safeHref = /^(https?:\/\/|\/|#)/i.test(href.trim()) ? href.trim() : '#';
+      return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    });
 
     // Unordered lists
     html = html.replace(/^\- (.*$)/gim, '<li>$1</li>');

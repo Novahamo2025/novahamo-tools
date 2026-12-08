@@ -1,9 +1,6 @@
 import { useState } from 'react';
 import { Download, RotateCcw } from 'lucide-react';
-import * as pdfjsLib from 'pdfjs-dist';
-
-// Configure worker
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version || '4.4.168'}/pdf.worker.min.mjs`;
+import pdfjsLib from '../../utils/pdfWorker';
 
 export default function PDFToJPG() {
   const [file, setFile] = useState(null);

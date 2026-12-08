@@ -1,11 +1,19 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Upload, Download, RotateCcw, RefreshCw } from 'lucide-react';
 
 const loadImage = (file) => new Promise((resolve, reject) => {
+  const url = URL.createObjectURL(file);
   const img = new Image();
-  img.onload = () => resolve(img);
-  img.onerror = reject;
-  img.src = URL.createObjectURL(file);
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    resolve(img);
+  };
+  img.onerror = (err) => {
+    URL.revokeObjectURL(url);
+    reject(err);
+  };
+  img.src = url;
 });
 
 const FORMAT_MAP = {
@@ -15,8 +23,8 @@ const FORMAT_MAP = {
   webp: { mime: 'image/webp', ext: 'webp', label: 'WebP' },
 };
 
-function detectConversion() {
-  const path = window.location.pathname.toLowerCase();
+function detectConversion(pathname) {
+  const path = (pathname || '').toLowerCase();
   if (path.includes('jpg-to-png') || path.includes('jpeg-to-png')) return { from: 'jpg', to: 'png' };
   if (path.includes('png-to-jpg') || path.includes('png-to-jpeg')) return { from: 'png', to: 'jpg' };
   if (path.includes('webp-to-jpg') || path.includes('webp-to-jpeg')) return { from: 'webp', to: 'jpg' };
@@ -27,7 +35,8 @@ function detectConversion() {
 }
 
 export default function ImageConverter() {
-  const detected = useMemo(() => detectConversion(), []);
+  const location = useLocation();
+  const detected = useMemo(() => detectConversion(location.pathname), [location.pathname]);
   const [fromFormat, setFromFormat] = useState(detected?.from || 'jpg');
   const [toFormat, setToFormat] = useState(detected?.to || 'png');
   const [file, setFile] = useState(null);
@@ -35,12 +44,26 @@ export default function ImageConverter() {
   const [resultSize, setResultSize] = useState(0);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (detected) {
+      setFromFormat(detected.from);
+      setToFormat(detected.to);
+    }
+  }, [detected]);
+
+  useEffect(() => {
+    return () => {
+      if (result) URL.revokeObjectURL(result);
+    };
+  }, [result]);
+
   const fromInfo = FORMAT_MAP[fromFormat] || FORMAT_MAP.jpg;
   const toInfo = FORMAT_MAP[toFormat] || FORMAT_MAP.png;
 
   const handleFile = useCallback((e) => {
     const f = e.target.files?.[0];
-    if (!f || !f.type.startsWith('image/')) { setError('Please select a valid image file.'); return; }
+    const isImage = f && (f.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|bmp|avif)$/i.test(f.name));
+    if (!isImage) { setError('Please select a valid image file.'); return; }
     setError(''); setFile(f); setResult(null);
   }, []);
 

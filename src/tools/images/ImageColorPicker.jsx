@@ -9,30 +9,34 @@ export default function ImageColorPicker() {
   const canvasRef = useRef(null);
 
   const loadImage = (f) => {
+    const url = URL.createObjectURL(f);
     const img = new Image();
     img.onload = () => {
       const canvas = canvasRef.current;
       canvas.width = img.width; canvas.height = img.height;
       const ctx = canvas.getContext('2d');
       ctx.drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
       setImgLoaded(true);
     };
-    img.src = URL.createObjectURL(f);
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
   };
 
   const pick = useCallback((e) => {
+    if (!imgLoaded || !canvasRef.current) return;
     const canvas = canvasRef.current;
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
-    const x = Math.floor((e.clientX - rect.left) * scaleX);
-    const y = Math.floor((e.clientY - rect.top) * scaleY);
+    const x = Math.max(0, Math.min(canvas.width - 1, Math.floor((e.clientX - rect.left) * scaleX)));
+    const y = Math.max(0, Math.min(canvas.height - 1, Math.floor((e.clientY - rect.top) * scaleY)));
     const ctx = canvas.getContext('2d');
     const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
     const hex = `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`.toUpperCase();
     const hsl = rgbToHsl(r, g, b);
     setColor({ r, g, b, hex, hsl });
-  }, []);
+  }, [imgLoaded]);
 
   function rgbToHsl(r, g, b) {
     r /= 255; g /= 255; b /= 255;

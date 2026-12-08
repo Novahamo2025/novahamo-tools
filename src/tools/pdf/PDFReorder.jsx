@@ -38,6 +38,7 @@ export default function PDFReorder() {
   const saveReorderedPDF = async () => {
     if (!file || pageOrder.length === 0) return;
     setLoading(true);
+    setError('');
 
     try {
       const buffer = await file.arrayBuffer();
@@ -51,7 +52,7 @@ export default function PDFReorder() {
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
       setResultUrl(URL.createObjectURL(blob));
     } catch (err) {
-      alert('Error creating PDF: ' + err.message);
+      setError('Error creating PDF: ' + err.message);
     } finally {
       setLoading(false);
     }
@@ -109,10 +110,12 @@ export default function PDFReorder() {
         <button className="btn btn-primary" onClick={saveReorderedPDF} disabled={pageOrder.length === 0 || loading}>
           {loading ? 'Reordering Document...' : 'Compile Reordered PDF'}
         </button>
-        <button className="btn btn-ghost" onClick={() => { setFile(null); setPageOrder([]); setResultUrl(null); }}>
+        <button className="btn btn-ghost" onClick={() => { setFile(null); setPageOrder([]); setResultUrl(null); setError(''); }}>
           <RotateCcw size={16} /> Reset
         </button>
       </div>
+
+      {error && <div className="notification notification-error" style={{ marginTop: 'var(--space-4)' }}>{error}</div>}
 
       {resultUrl && (
         <div className="tool-result" style={{ textAlign: 'center' }}>

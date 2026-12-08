@@ -1,6 +1,7 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Download, Scissors, RotateCcw, AlertCircle, Play, Pause } from 'lucide-react';
 import { formatDuration, formatFileSize } from '../../utils/formatters';
+import { recordCanvasFromVideo } from '../../utils/videoProcessor';
 
 export default function VideoTrimmer() {
   const [file, setFile] = useState(null);
@@ -15,35 +16,37 @@ export default function VideoTrimmer() {
   const [error, setError] = useState(null);
 
   const videoRef = useRef(null);
-  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (videoUrl) URL.revokeObjectURL(videoUrl);
+    };
+  }, [videoUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (outputUrl) URL.revokeObjectURL(outputUrl);
+    };
+  }, [outputUrl]);
 
   const handleFile = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    if (outputUrl) URL.revokeObjectURL(outputUrl);
     setFile(f);
     setOutputUrl(null);
     setError(null);
-    const url = URL.createObjectURL(f);
-    setVideoUrl(url);
+    setVideoUrl(URL.createObjectURL(f));
   };
 
   const handleLoadedMetadata = () => {
     if (videoRef.current) {
-      const dur = Math.floor(videoRef.current.duration);
+      const dur = Number(videoRef.current.duration.toFixed(1));
       setDuration(dur);
       setStartTime(0);
       setEndTime(dur);
     }
-  };
-
-  const getMimeType = () => {
-    const types = ['video/webm;codecs=vp9', 'video/webm', 'video/mp4'];
-    for (const t of types) {
-      if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) {
-        return t;
-      }
-    }
-    return 'video/webm';
   };
 
   const handleTrim = async () => {
@@ -57,67 +60,31 @@ export default function VideoTrimmer() {
     setProgress(0);
     setError(null);
 
-    const video = videoRef.current;
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 360;
-    const ctx = canvas.getContext('2d');
-
-    const mimeType = getMimeType();
-    const stream = canvas.captureStream(30);
-
-    // Capture audio if present
     try {
-      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const audioSource = audioCtx.createMediaElementSource(video);
-      const audioDest = audioCtx.createMediaStreamDestination();
-      audioSource.connect(audioDest);
-      audioSource.connect(audioCtx.destination);
-      if (audioDest.stream.getAudioTracks().length > 0) {
-        stream.addTrack(audioDest.stream.getAudioTracks()[0]);
-      }
-    } catch {
-      // Audio element source already connected or no audio
-    }
+      const video = videoRef.current;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 360;
 
-    const recordedChunks = [];
-    const mediaRecorder = new MediaRecorder(stream, { mimeType });
+      const { blob } = await recordCanvasFromVideo({
+        video,
+        canvas,
+        drawFrame: (ctx, vid, cvs) => ctx.drawImage(vid, 0, 0, cvs.width, cvs.height),
+        startTime,
+        endTime,
+        fps: 30,
+        includeAudio: true,
+        onProgress: setProgress,
+      });
 
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) {
-        recordedChunks.push(e.data);
-      }
-    };
-
-    mediaRecorder.onstop = () => {
-      const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
-      const blob = new Blob(recordedChunks, { type: mimeType });
+      if (outputUrl) URL.revokeObjectURL(outputUrl);
       setOutputSize(blob.size);
       setOutputUrl(URL.createObjectURL(blob));
+    } catch (err) {
+      setError(err.message || 'Failed to trim video.');
+    } finally {
       setProcessing(false);
-      video.pause();
-    };
-
-    video.currentTime = startTime;
-
-    video.onseeked = () => {
-      mediaRecorder.start();
-      video.play();
-
-      const trimDuration = endTime - startTime;
-      const interval = setInterval(() => {
-        if (video.currentTime >= endTime || video.ended || video.paused) {
-          clearInterval(interval);
-          if (mediaRecorder.state === 'recording') {
-            mediaRecorder.stop();
-          }
-        } else {
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          const currentProgress = Math.min(100, Math.round(((video.currentTime - startTime) / trimDuration) * 100));
-          setProgress(currentProgress);
-        }
-      }, 1000 / 30);
-    };
+    }
   };
 
   const handleReset = () => {

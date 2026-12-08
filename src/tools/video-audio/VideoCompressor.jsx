@@ -1,6 +1,7 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Download, Minimize2, RotateCcw, AlertCircle } from 'lucide-react';
 import { formatDuration, formatFileSize } from '../../utils/formatters';
+import { recordCanvasFromVideo } from '../../utils/videoProcessor';
 
 export default function VideoCompressor() {
   const [file, setFile] = useState(null);
@@ -15,9 +16,14 @@ export default function VideoCompressor() {
 
   const videoRef = useRef(null);
 
+  useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl); }, [videoUrl]);
+  useEffect(() => () => { if (outputUrl) URL.revokeObjectURL(outputUrl); }, [outputUrl]);
+
   const handleFile = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    if (outputUrl) URL.revokeObjectURL(outputUrl);
     setFile(f);
     setOutputUrl(null);
     setError(null);
@@ -36,80 +42,48 @@ export default function VideoCompressor() {
     setProgress(0);
     setError(null);
 
-    const video = videoRef.current;
-    const canvas = document.createElement('canvas');
-
-    let scale = 1.0;
-    let bitrate = 1000000; // 1 Mbps
-
-    if (compressionMode === 'high') {
-      scale = 0.5;
-      bitrate = 500000; // 500 kbps
-    } else if (compressionMode === 'balanced') {
-      scale = 0.75;
-      bitrate = 1000000; // 1 Mbps
-    } else {
-      scale = 1.0;
-      bitrate = 1800000; // 1.8 Mbps
-    }
-
-    const vw = Math.round((video.videoWidth || 640) * scale);
-    const vh = Math.round((video.videoHeight || 360) * scale);
-    canvas.width = vw % 2 === 0 ? vw : vw - 1;
-    canvas.height = vh % 2 === 0 ? vh : vh - 1;
-
-    const ctx = canvas.getContext('2d');
-    const mimeType = 'video/webm';
-    const stream = canvas.captureStream(24);
-
     try {
-      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const source = audioCtx.createMediaElementSource(video);
-      const dest = audioCtx.createMediaStreamDestination();
-      source.connect(dest);
-      source.connect(audioCtx.destination);
-      if (dest.stream.getAudioTracks().length > 0) {
-        stream.addTrack(dest.stream.getAudioTracks()[0]);
+      const video = videoRef.current;
+      const canvas = document.createElement('canvas');
+
+      let scale = 1.0;
+      let bitrate = 1000000;
+      if (compressionMode === 'high') {
+        scale = 0.5;
+        bitrate = 500000;
+      } else if (compressionMode === 'balanced') {
+        scale = 0.75;
+        bitrate = 1000000;
+      } else {
+        scale = 1.0;
+        bitrate = 1800000;
       }
-    } catch {
-      // Audio optional
-    }
 
-    const recordedChunks = [];
-    const mediaRecorder = new MediaRecorder(stream, {
-      mimeType,
-      videoBitsPerSecond: bitrate,
-    });
+      const vw = Math.max(2, Math.round((video.videoWidth || 640) * scale));
+      const vh = Math.max(2, Math.round((video.videoHeight || 360) * scale));
+      canvas.width = vw % 2 === 0 ? vw : vw - 1;
+      canvas.height = vh % 2 === 0 ? vh : vh - 1;
 
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) recordedChunks.push(e.data);
-    };
+      const { blob } = await recordCanvasFromVideo({
+        video,
+        canvas,
+        drawFrame: (ctx, vid, cvs) => ctx.drawImage(vid, 0, 0, cvs.width, cvs.height),
+        startTime: 0,
+        endTime: duration,
+        fps: 24,
+        includeAudio: true,
+        videoBitsPerSecond: bitrate,
+        onProgress: setProgress,
+      });
 
-    mediaRecorder.onstop = () => {
-      const blob = new Blob(recordedChunks, { type: mimeType });
+      if (outputUrl) URL.revokeObjectURL(outputUrl);
       setOutputSize(blob.size);
       setOutputUrl(URL.createObjectURL(blob));
+    } catch (err) {
+      setError(err.message || 'Compression failed.');
+    } finally {
       setProcessing(false);
-      video.pause();
-    };
-
-    video.currentTime = 0;
-    video.onseeked = () => {
-      mediaRecorder.start();
-      video.play();
-
-      const interval = setInterval(() => {
-        if (video.currentTime >= duration || video.ended || video.paused) {
-          clearInterval(interval);
-          if (mediaRecorder.state === 'recording') {
-            mediaRecorder.stop();
-          }
-        } else {
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          setProgress(Math.min(100, Math.round((video.currentTime / duration) * 100)));
-        }
-      }, 1000 / 24);
-    };
+    }
   };
 
   const handleReset = () => {

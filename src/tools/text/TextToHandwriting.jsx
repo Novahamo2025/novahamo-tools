@@ -17,11 +17,35 @@ export default function TextToHandwriting() {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    canvas.width = 900;
-    canvas.height = 1100;
+    const width = 900;
+    const startX = paperType === 'ruled' ? 110 : 60;
+    const lineGap = fontSize + 16;
+    const maxWidth = width - startX - 50;
+
+    // Pre-wrap lines first so canvas height expands dynamically for long notes
+    const measureCtx = canvas.getContext('2d');
+    measureCtx.font = `italic ${fontSize}px "Segoe Script", "Comic Sans MS", "Caveat", cursive`;
+
+    const wrappedLines = [];
+    for (const paragraph of text.split('\n')) {
+      const words = paragraph.split(' ');
+      let currentLine = '';
+      for (const word of words) {
+        const testLine = currentLine + word + ' ';
+        if (measureCtx.measureText(testLine).width > maxWidth && currentLine !== '') {
+          wrappedLines.push(currentLine);
+          currentLine = word + ' ';
+        } else {
+          currentLine = testLine;
+        }
+      }
+      wrappedLines.push(currentLine);
+    }
+
+    canvas.width = width;
+    canvas.height = Math.max(1100, 160 + wrappedLines.length * lineGap);
     const ctx = canvas.getContext('2d');
 
-    // Paper Background
     if (paperType === 'yellow') {
       ctx.fillStyle = '#FEF9C3';
     } else if (paperType === 'ruled') {
@@ -31,9 +55,7 @@ export default function TextToHandwriting() {
     }
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Ruled lines and red margin
     if (paperType === 'ruled') {
-      // Red left vertical margin line
       ctx.strokeStyle = '#FCA5A5';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -41,10 +63,8 @@ export default function TextToHandwriting() {
       ctx.lineTo(90, canvas.height);
       ctx.stroke();
 
-      // Blue horizontal lines
       ctx.strokeStyle = '#E2E8F0';
       ctx.lineWidth = 1;
-      const lineGap = fontSize + 16;
       for (let y = 100; y < canvas.height - 40; y += lineGap) {
         ctx.beginPath();
         ctx.moveTo(30, y);
@@ -53,37 +73,13 @@ export default function TextToHandwriting() {
       }
     }
 
-    // Handwriting simulation font
     ctx.fillStyle = inkColor;
     ctx.font = `italic ${fontSize}px "Segoe Script", "Comic Sans MS", "Caveat", cursive`;
 
-    const startX = paperType === 'ruled' ? 110 : 60;
     let currentY = 100;
-    const lineGap = fontSize + 16;
-    const maxWidth = canvas.width - startX - 50;
-
-    const lines = text.split('\n');
-
-    for (const paragraph of lines) {
-      const words = paragraph.split(' ');
-      let currentLine = '';
-
-      for (const word of words) {
-        const testLine = currentLine + word + ' ';
-        const metrics = ctx.measureText(testLine);
-
-        if (metrics.width > maxWidth && currentLine !== '') {
-          // Add slight organic vertical wobble for realistic handwriting
-          const wobble = (Math.random() - 0.5) * 1.5;
-          ctx.fillText(currentLine, startX, currentY + wobble);
-          currentLine = word + ' ';
-          currentY += lineGap;
-        } else {
-          currentLine = testLine;
-        }
-      }
+    for (const line of wrappedLines) {
       const wobble = (Math.random() - 0.5) * 1.5;
-      ctx.fillText(currentLine, startX, currentY + wobble);
+      ctx.fillText(line, startX, currentY + wobble);
       currentY += lineGap;
     }
 

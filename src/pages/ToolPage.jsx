@@ -151,7 +151,7 @@ export default function ToolPage() {
           transition={{ duration: 0.4, delay: 0.1 }}
         >
           <Suspense fallback={<ToolSkeleton />}>
-            <ToolComponent />
+            <ToolComponent key={tool.id} />
           </Suspense>
         </motion.div>
 

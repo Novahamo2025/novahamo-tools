@@ -26,7 +26,7 @@ export default function AudioTrimmer() {
       setBuffer(decoded);
       setDuration(decoded.duration);
       setStartTime(0);
-      setEndTime(Math.floor(decoded.duration));
+      setEndTime(Number(decoded.duration.toFixed(1)));
     } catch (err) {
       console.error(err);
       setError('Failed to read audio file.');
@@ -47,8 +47,8 @@ export default function AudioTrimmer() {
 
     try {
       const sampleRate = buffer.sampleRate;
-      const startOffset = Math.floor(startTime * sampleRate);
-      const endOffset = Math.floor(endTime * sampleRate);
+      const startOffset = Math.max(0, Math.floor(startTime * sampleRate));
+      const endOffset = Math.min(buffer.length, Math.floor(endTime * sampleRate));
       const frameCount = endOffset - startOffset;
 
       if (frameCount <= 0) {
@@ -108,7 +108,8 @@ export default function AudioTrimmer() {
               <input
                 type="range"
                 min="0"
-                max={Math.max(0, endTime - 1)}
+                step="0.1"
+                max={Math.max(0, Number((endTime - 0.1).toFixed(1)))}
                 value={startTime}
                 onChange={(e) => setStartTime(Number(e.target.value))}
                 style={{ width: '100%' }}
@@ -118,8 +119,9 @@ export default function AudioTrimmer() {
               <label className="form-label">End Time (seconds): {endTime}s</label>
               <input
                 type="range"
-                min={startTime + 1}
-                max={Math.ceil(duration)}
+                step="0.1"
+                min={Number((startTime + 0.1).toFixed(1))}
+                max={Number(duration.toFixed(1))}
                 value={endTime}
                 onChange={(e) => setEndTime(Number(e.target.value))}
                 style={{ width: '100%' }}

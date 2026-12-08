@@ -61,18 +61,18 @@ export default function LinkShortener() {
       {error && <div className="notification notification-error" style={{ marginTop: 'var(--space-4)' }}>{error}</div>}
 
       <div className="tool-result" style={{ textAlign: 'center', display: qrGenerated ? 'block' : 'none' }}>
-        <canvas ref={canvasRef} style={{ maxWidth: '100%', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }} />
-        <div style={{ marginTop: 'var(--space-4)' }}>
-          <button className="btn btn-primary" onClick={() => {
-            const a = document.createElement('a');
-            a.href = canvasRef.current.toDataURL('image/png');
-            a.download = 'link_qr_code.png';
-            a.click();
-          }}><Download size={16} /> Download QR Code (PNG)</button>
-        </div>
+        <canvas ref={canvasRef} style={{ maxWidth: '100%', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', display: qrGenerated ? 'inline-block' : 'none' }} />
+        {qrGenerated && (
+          <div style={{ marginTop: 'var(--space-4)' }}>
+            <button className="btn btn-primary" onClick={() => {
+              const a = document.createElement('a');
+              a.href = canvasRef.current.toDataURL('image/png');
+              a.download = 'link_qr_code.png';
+              a.click();
+            }}><Download size={16} /> Download QR Code (PNG)</button>
+          </div>
+        )}
       </div>
-
-      {!qrGenerated && <canvas ref={canvasRef} style={{ display: 'none' }} />}
     </div>
   );
 }

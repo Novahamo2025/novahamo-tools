@@ -10,10 +10,12 @@ export default function PDFCropper() {
   const [marginRight, setMarginRight] = useState(30);
   const [loading, setLoading] = useState(false);
   const [resultUrl, setResultUrl] = useState(null);
+  const [error, setError] = useState('');
 
   const cropPDF = async () => {
     if (!file) return;
     setLoading(true);
+    setError('');
 
     try {
       const buffer = await file.arrayBuffer();
@@ -34,7 +36,7 @@ export default function PDFCropper() {
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
       setResultUrl(URL.createObjectURL(blob));
     } catch (err) {
-      alert('Error cropping PDF: ' + err.message);
+      setError('Error cropping PDF: ' + err.message);
     } finally {
       setLoading(false);
     }
@@ -76,10 +78,12 @@ export default function PDFCropper() {
         <button className="btn btn-primary" onClick={cropPDF} disabled={!file || loading}>
           <Crop size={16} /> {loading ? 'Cropping Margins...' : 'Crop PDF Pages'}
         </button>
-        <button className="btn btn-ghost" onClick={() => { setFile(null); setResultUrl(null); }}>
+        <button className="btn btn-ghost" onClick={() => { setFile(null); setResultUrl(null); setError(''); }}>
           <RotateCcw size={16} /> Reset
         </button>
       </div>
+
+      {error && <div className="notification notification-error" style={{ marginTop: 'var(--space-4)' }}>{error}</div>}
 
       {resultUrl && (
         <div className="tool-result" style={{ textAlign: 'center' }}>

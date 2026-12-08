@@ -1,30 +1,72 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Unlock, Download, RotateCcw, AlertTriangle } from 'lucide-react';
-import { PDFDocument } from 'pdf-lib';
+import { jsPDF } from 'jspdf';
+import pdfjsLib from '../../utils/pdfWorker';
 
 export default function PDFUnlocker() {
   const [file, setFile] = useState(null);
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [resultUrl, setResultUrl] = useState(null);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    return () => {
+      if (resultUrl) URL.revokeObjectURL(resultUrl);
+    };
+  }, [resultUrl]);
 
   const unlockPDF = async () => {
     setError('');
     if (!file || !password) return;
     setLoading(true);
+    setProgress(0);
 
     try {
       const buffer = await file.arrayBuffer();
-      // Attempt opening with user provided password
-      const pdfDoc = await PDFDocument.load(buffer, { password });
+      const pdf = await pdfjsLib.getDocument({ data: buffer, password }).promise;
+      const totalPages = pdf.numPages;
 
-      // Save without encryption to unlock
-      const pdfBytes = await pdfDoc.save();
-      const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-      setResultUrl(URL.createObjectURL(blob));
+      let doc = null;
+
+      for (let i = 1; i <= totalPages; i++) {
+        const page = await pdf.getPage(i);
+        const origViewport = page.getViewport({ scale: 1 });
+        const renderViewport = page.getViewport({ scale: 2 });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = renderViewport.width;
+        canvas.height = renderViewport.height;
+        const ctx = canvas.getContext('2d');
+
+        await page.render({ canvasContext: ctx, viewport: renderViewport }).promise;
+        const imgData = canvas.toDataURL('image/jpeg', 0.92);
+
+        const orientation = origViewport.width > origViewport.height ? 'landscape' : 'portrait';
+        if (i === 1) {
+          doc = new jsPDF({
+            orientation,
+            unit: 'pt',
+            format: [origViewport.width, origViewport.height],
+          });
+        } else {
+          doc.addPage([origViewport.width, origViewport.height], orientation);
+        }
+
+        doc.addImage(imgData, 'JPEG', 0, 0, origViewport.width, origViewport.height);
+        setProgress(Math.round((i / totalPages) * 100));
+      }
+
+      const pdfBlob = doc.output('blob');
+      if (resultUrl) URL.revokeObjectURL(resultUrl);
+      setResultUrl(URL.createObjectURL(pdfBlob));
     } catch (err) {
-      setError(`Failed to unlock PDF: ${err.message}. Please ensure the password is correct.`);
+      if (err?.name === 'PasswordException') {
+        setError('Incorrect password for this PDF. Please verify and try again.');
+      } else {
+        setError(`Failed to unlock PDF: ${err.message}`);
+      }
     } finally {
       setLoading(false);
     }
@@ -32,7 +74,7 @@ export default function PDFUnlocker() {
 
   return (
     <div className="tool-workspace">
-      <div className="notification notification-warning" style={{ marginBottom: 'var(--space-4)', backgroundColor: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.15)', color: 'var(--color-warning)' }}>
+      <div className="notification notification-warning" style={{ marginBottom: 'var(--space-4)' }}>
         <AlertTriangle size={18} style={{ flexShrink: 0 }} />
         <div style={{ fontSize: '0.8125rem' }}>
           <strong>Authorized Unlock Only:</strong> This tool decrypts password-protected PDFs by applying the authentic password you supply and saving an unprotected copy. We never bypass encryption or crack passwords without authorization.
@@ -62,7 +104,7 @@ export default function PDFUnlocker() {
 
       <div className="tool-actions">
         <button className="btn btn-primary" onClick={unlockPDF} disabled={!file || !password || loading}>
-          <Unlock size={16} /> {loading ? 'Validating Password & Decrypting...' : 'Unlock & Remove Password'}
+          <Unlock size={16} /> {loading ? `Decrypting (${progress}%)...` : 'Unlock & Remove Password'}
         </button>
         <button className="btn btn-ghost" onClick={() => { setFile(null); setPassword(''); setResultUrl(null); setError(''); }}>
           <RotateCcw size={16} /> Reset
@@ -73,7 +115,7 @@ export default function PDFUnlocker() {
 
       {resultUrl && (
         <div className="tool-result" style={{ textAlign: 'center' }}>
-          <div className="notification notification-success" style={{ marginBottom: 'var(--space-4)', display: 'inline-block' }}>
+          <div className="notification notification-success" style={{ marginBottom: 'var(--space-4)', display: 'inline-flex' }}>
             Password removed successfully!
           </div>
           <div>

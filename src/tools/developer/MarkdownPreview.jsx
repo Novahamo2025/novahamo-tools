@@ -30,12 +30,15 @@ const greet = (name) => {
       .replace(/^### (.*$)/gim, '<h3 style="font-size: 1.15rem; margin: 12px 0 6px;">$1</h3>')
       .replace(/^## (.*$)/gim, '<h2 style="font-size: 1.35rem; margin: 16px 0 8px; color: var(--color-primary);">$1</h2>')
       .replace(/^# (.*$)/gim, '<h1 style="font-size: 1.65rem; margin: 20px 0 10px;">$1</h1>')
-      .replace(/^\> (.*$)/gim, '<blockquote style="border-left: 4px solid var(--color-primary); padding-left: 12px; margin: 12px 0; color: var(--color-text-secondary); font-style: italic;">$1</blockquote>')
+      .replace(/^&gt; (.*$)/gim, '<blockquote style="border-left: 4px solid var(--color-primary); padding-left: 12px; margin: 12px 0; color: var(--color-text-secondary); font-style: italic;">$1</blockquote>')
       .replace(/\`\`\`([\s\S]*?)\`\`\`/gim, '<pre style="background: var(--color-code-bg); padding: 12px; border-radius: 6px; font-family: monospace; overflow-x: auto;">$1</pre>')
       .replace(/\`([^`]+)\`/gim, '<code style="background: var(--color-code-bg); padding: 2px 6px; border-radius: 4px; font-family: monospace;">$1</code>')
       .replace(/\*\*(.*?)\*\*/gim, '<strong>$1</strong>')
       .replace(/\*(.*?)\*/gim, '<em>$1</em>')
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/gim, '<a href="$2" target="_blank" rel="noopener noreferrer" style="color: var(--color-primary); text-decoration: underline;">$1</a>')
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/gim, (_, label, href) => {
+        const safeHref = /^(https?:\/\/|\/|#)/i.test(href.trim()) ? href.trim() : '#';
+        return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="color: var(--color-primary); text-decoration: underline;">${label}</a>`;
+      })
       .replace(/^\- (.*$)/gim, '<li>$1</li>')
       .replace(/(<li>.*<\/li>)/gim, '<ul style="padding-left: 20px; margin: 8px 0;">$1</ul>')
       .replace(/<\/ul>\s*<ul[^>]*>/gim, '')

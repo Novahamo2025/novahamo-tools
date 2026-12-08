@@ -1,6 +1,7 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Download, RefreshCw, RotateCcw, AlertCircle } from 'lucide-react';
-import { formatDuration, formatFileSize } from '../../utils/formatters';
+import { formatFileSize } from '../../utils/formatters';
+import { recordCanvasFromVideo } from '../../utils/videoProcessor';
 
 export default function VideoConverter() {
   const [file, setFile] = useState(null);
@@ -15,9 +16,14 @@ export default function VideoConverter() {
 
   const videoRef = useRef(null);
 
+  useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl); }, [videoUrl]);
+  useEffect(() => () => { if (outputUrl) URL.revokeObjectURL(outputUrl); }, [outputUrl]);
+
   const handleFile = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    if (outputUrl) URL.revokeObjectURL(outputUrl);
     setFile(f);
     setOutputUrl(null);
     setError(null);
@@ -36,65 +42,32 @@ export default function VideoConverter() {
     setProgress(0);
     setError(null);
 
-    const video = videoRef.current;
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 360;
-    const ctx = canvas.getContext('2d');
-
-    // Test for format support
-    let mimeType = 'video/webm';
-    if (targetFormat === 'mp4' && typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('video/mp4')) {
-      mimeType = 'video/mp4';
-    }
-
-    const stream = canvas.captureStream(30);
-
     try {
-      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const source = audioCtx.createMediaElementSource(video);
-      const dest = audioCtx.createMediaStreamDestination();
-      source.connect(dest);
-      source.connect(audioCtx.destination);
-      if (dest.stream.getAudioTracks().length > 0) {
-        stream.addTrack(dest.stream.getAudioTracks()[0]);
-      }
-    } catch {
-      // Audio optional
-    }
+      const video = videoRef.current;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 360;
 
-    const recordedChunks = [];
-    const mediaRecorder = new MediaRecorder(stream, { mimeType });
+      const { blob } = await recordCanvasFromVideo({
+        video,
+        canvas,
+        drawFrame: (ctx, vid, cvs) => ctx.drawImage(vid, 0, 0, cvs.width, cvs.height),
+        startTime: 0,
+        endTime: duration,
+        fps: 30,
+        includeAudio: true,
+        preferredFormat: targetFormat,
+        onProgress: setProgress,
+      });
 
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) recordedChunks.push(e.data);
-    };
-
-    mediaRecorder.onstop = () => {
-      const blob = new Blob(recordedChunks, { type: mimeType });
+      if (outputUrl) URL.revokeObjectURL(outputUrl);
       setOutputSize(blob.size);
       setOutputUrl(URL.createObjectURL(blob));
+    } catch (err) {
+      setError(err.message || 'Video conversion failed.');
+    } finally {
       setProcessing(false);
-      video.pause();
-    };
-
-    video.currentTime = 0;
-    video.onseeked = () => {
-      mediaRecorder.start();
-      video.play();
-
-      const interval = setInterval(() => {
-        if (video.currentTime >= duration || video.ended || video.paused) {
-          clearInterval(interval);
-          if (mediaRecorder.state === 'recording') {
-            mediaRecorder.stop();
-          }
-        } else {
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          setProgress(Math.min(100, Math.round((video.currentTime / duration) * 100)));
-        }
-      }, 1000 / 30);
-    };
+    }
   };
 
   const handleReset = () => {

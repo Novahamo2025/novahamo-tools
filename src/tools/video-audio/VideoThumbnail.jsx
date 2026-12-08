@@ -1,6 +1,7 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Download, RotateCcw, Image as ImageIcon } from 'lucide-react';
 import { formatDuration } from '../../utils/formatters';
+import { seekVideo } from '../../utils/videoProcessor';
 
 export default function VideoThumbnail() {
   const [file, setFile] = useState(null);
@@ -10,9 +11,12 @@ export default function VideoThumbnail() {
   const [loading, setLoading] = useState(false);
   const videoRef = useRef(null);
 
+  useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl); }, [videoUrl]);
+
   const handleFile = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
     setFile(f);
     setThumbnails([]);
     const url = URL.createObjectURL(f);
@@ -30,34 +34,31 @@ export default function VideoThumbnail() {
     setLoading(true);
     setThumbnails([]);
 
-    const video = videoRef.current;
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    const snaps = [];
+    try {
+      const video = videoRef.current;
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const snaps = [];
 
-    // Extract 6 frames uniformly distributed
-    const count = 6;
-    for (let i = 1; i <= count; i++) {
-      const seekTime = (duration / (count + 1)) * i;
-      await new Promise(res => {
-        video.currentTime = seekTime;
-        video.onseeked = () => {
-          canvas.width = video.videoWidth || 640;
-          canvas.height = video.videoHeight || 360;
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          snaps.push({
-            id: i,
-            time: Math.round(seekTime),
-            timeFormatted: formatDuration(seekTime * 1000),
-            dataUrl: canvas.toDataURL('image/jpeg', 0.9),
-          });
-          res();
-        };
-      });
+      const count = 6;
+      for (let i = 1; i <= count; i++) {
+        const seekTime = (duration / (count + 1)) * i;
+        await seekVideo(video, seekTime);
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 360;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        snaps.push({
+          id: i,
+          time: Math.round(seekTime),
+          timeFormatted: formatDuration(seekTime * 1000),
+          dataUrl: canvas.toDataURL('image/jpeg', 0.9),
+        });
+      }
+
+      setThumbnails(snaps);
+    } finally {
+      setLoading(false);
     }
-
-    setThumbnails(snaps);
-    setLoading(false);
   };
 
   return (

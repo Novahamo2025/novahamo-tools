@@ -6,10 +6,12 @@ export default function PDFMetadataRemover() {
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [resultUrl, setResultUrl] = useState(null);
+  const [error, setError] = useState('');
 
   const stripMetadata = async () => {
     if (!file) return;
     setLoading(true);
+    setError('');
 
     try {
       const buffer = await file.arrayBuffer();
@@ -27,7 +29,7 @@ export default function PDFMetadataRemover() {
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
       setResultUrl(URL.createObjectURL(blob));
     } catch (err) {
-      alert('Error stripping metadata: ' + err.message);
+      setError('Error stripping metadata: ' + err.message);
     } finally {
       setLoading(false);
     }
@@ -50,10 +52,12 @@ export default function PDFMetadataRemover() {
         <button className="btn btn-primary" onClick={stripMetadata} disabled={!file || loading}>
           <ShieldCheck size={16} /> {loading ? 'Sanitizing PDF...' : 'Strip PDF Metadata'}
         </button>
-        <button className="btn btn-ghost" onClick={() => { setFile(null); setResultUrl(null); }}>
+        <button className="btn btn-ghost" onClick={() => { setFile(null); setResultUrl(null); setError(''); }}>
           <RotateCcw size={16} /> Reset
         </button>
       </div>
+
+      {error && <div className="notification notification-error" style={{ marginTop: 'var(--space-4)' }}>{error}</div>}
 
       {resultUrl && (
         <div className="tool-result" style={{ textAlign: 'center' }}>

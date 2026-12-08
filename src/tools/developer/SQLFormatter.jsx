@@ -15,11 +15,10 @@ export default function SQLFormatter() {
 
   const formatSQL = () => {
     let text = sql.trim();
-    // Capitalize main SQL keywords and place on newline
-    SQL_KEYWORDS.forEach(kw => {
-      const regex = new RegExp(`\\b${kw}\\b`, 'gi');
-      text = text.replace(regex, `\n${kw}`);
-    });
+    // Sort longest first so multi-word clauses like LEFT JOIN are not split by JOIN
+    const sorted = [...SQL_KEYWORDS].sort((a, b) => b.length - a.length);
+    const pattern = new RegExp(`\\b(${sorted.join('|')})\\b`, 'gi');
+    text = text.replace(pattern, (match) => `\n${match.toUpperCase()}`);
 
     // Clean up excessive newlines
     const formatted = text

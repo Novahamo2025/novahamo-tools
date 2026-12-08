@@ -111,17 +111,17 @@ export default function PDFMerger() {
         Merge multiple PDF files into a single document. Upload PDFs, reorder them as needed, then merge.
       </p>
 
-      <div className="upload-area" onDragOver={e => e.preventDefault()} onDrop={handleDrop}>
+      <label className="upload-area" onDragOver={e => e.preventDefault()} onDrop={handleDrop}>
         <Upload size={32} />
-        <p>Drag & drop PDFs here, or click to browse</p>
+        <p>Drag &amp; drop PDFs here, or click to browse</p>
         <input
           type="file"
           accept=".pdf,application/pdf"
           multiple
           onChange={handleFiles}
-          style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}
+          hidden
         />
-      </div>
+      </label>
 
       {files.length > 0 && (
         <div className="card">

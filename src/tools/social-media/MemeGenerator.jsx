@@ -9,13 +9,31 @@ export default function MemeGenerator() {
   const [resultUrl, setResultUrl] = useState(null);
   const canvasRef = useRef(null);
 
+  const wrapLines = (ctx, text, maxWidth) => {
+    const words = text.toUpperCase().split(/\s+/);
+    const lines = [];
+    let current = '';
+    for (const w of words) {
+      const test = current ? `${current} ${w}` : w;
+      if (ctx.measureText(test).width > maxWidth && current) {
+        lines.push(current);
+        current = w;
+      } else {
+        current = test;
+      }
+    }
+    if (current) lines.push(current);
+    return lines;
+  };
+
   const generateMeme = async () => {
     if (!file) return;
+    const url = URL.createObjectURL(file);
     const img = await new Promise((res, rej) => {
       const i = new Image();
-      i.onload = () => res(i);
-      i.onerror = rej;
-      i.src = URL.createObjectURL(file);
+      i.onload = () => { URL.revokeObjectURL(url); res(i); };
+      i.onerror = (err) => { URL.revokeObjectURL(url); rej(err); };
+      i.src = url;
     });
 
     const canvas = canvasRef.current;
@@ -31,16 +49,25 @@ export default function MemeGenerator() {
     ctx.font = `900 ${fontSize}px Impact, sans-serif`;
     ctx.textAlign = 'center';
 
-    // Top text
+    const maxW = canvas.width * 0.92;
+    const lineH = fontSize * 1.15;
+
     if (topText.trim()) {
-      ctx.strokeText(topText.toUpperCase(), canvas.width / 2, fontSize + 20);
-      ctx.fillText(topText.toUpperCase(), canvas.width / 2, fontSize + 20);
+      const topLines = wrapLines(ctx, topText, maxW);
+      topLines.forEach((line, idx) => {
+        const y = fontSize + 20 + idx * lineH;
+        ctx.strokeText(line, canvas.width / 2, y);
+        ctx.fillText(line, canvas.width / 2, y);
+      });
     }
 
-    // Bottom text
     if (bottomText.trim()) {
-      ctx.strokeText(bottomText.toUpperCase(), canvas.width / 2, canvas.height - 30);
-      ctx.fillText(bottomText.toUpperCase(), canvas.width / 2, canvas.height - 30);
+      const btmLines = wrapLines(ctx, bottomText, maxW);
+      btmLines.forEach((line, idx) => {
+        const y = canvas.height - 25 - (btmLines.length - 1 - idx) * lineH;
+        ctx.strokeText(line, canvas.width / 2, y);
+        ctx.fillText(line, canvas.width / 2, y);
+      });
     }
 
     setResultUrl(canvas.toDataURL('image/jpeg', 0.95));

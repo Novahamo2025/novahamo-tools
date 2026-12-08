@@ -52,16 +52,36 @@ export default function AudioMerger() {
 
     try {
       const decodedBuffers = [];
-      let totalLength = 0;
       let targetSampleRate = 44100;
       let targetChannels = 2;
 
       for (const file of files) {
         const buf = await decodeAudioFile(file);
         decodedBuffers.push(buf);
-        totalLength += buf.length;
-        targetSampleRate = buf.sampleRate;
+        if (decodedBuffers.length === 1) {
+          targetSampleRate = buf.sampleRate;
+        }
         targetChannels = Math.max(targetChannels, buf.numberOfChannels);
+      }
+
+      // Normalize any mismatched sample rates via OfflineAudioContext
+      const normalizedBuffers = [];
+      let totalLength = 0;
+      for (const buf of decodedBuffers) {
+        if (buf.sampleRate !== targetSampleRate) {
+          const newLen = Math.max(1, Math.round(buf.duration * targetSampleRate));
+          const resampleCtx = new OfflineAudioContext(buf.numberOfChannels, newLen, targetSampleRate);
+          const src = resampleCtx.createBufferSource();
+          src.buffer = buf;
+          src.connect(resampleCtx.destination);
+          src.start(0);
+          const resampled = await resampleCtx.startRendering();
+          normalizedBuffers.push(resampled);
+          totalLength += resampled.length;
+        } else {
+          normalizedBuffers.push(buf);
+          totalLength += buf.length;
+        }
       }
 
       const offlineCtx = new OfflineAudioContext(targetChannels, totalLength, targetSampleRate);
@@ -71,7 +91,7 @@ export default function AudioMerger() {
         const mergedData = mergedBuffer.getChannelData(ch);
         let offset = 0;
 
-        for (const buf of decodedBuffers) {
+        for (const buf of normalizedBuffers) {
           const srcCh = Math.min(ch, buf.numberOfChannels - 1);
           const channelData = buf.getChannelData(srcCh);
           mergedData.set(channelData, offset);

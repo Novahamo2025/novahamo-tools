@@ -99,20 +99,20 @@ export default function PDFCompressor() {
         Compress PDF files by optimizing internal structure with object streams. Upload a PDF to reduce its file size.
       </p>
 
-      <div
+      <label
         className="upload-area"
         onDragOver={(e) => e.preventDefault()}
         onDrop={handleDrop}
       >
         <Upload size={32} />
-        <p>Drag & drop a PDF here, or click to browse</p>
+        <p>Drag &amp; drop a PDF here, or click to browse</p>
         <input
           type="file"
           accept=".pdf,application/pdf"
           onChange={handleFile}
-          style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}
+          hidden
         />
-      </div>
+      </label>
 
       {file && (
         <div className="card">

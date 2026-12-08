@@ -8,10 +8,12 @@ export default function PDFPageNumber() {
   const [position, setPosition] = useState('bottom_center'); // 'bottom_center', 'bottom_right', 'bottom_left'
   const [loading, setLoading] = useState(false);
   const [resultUrl, setResultUrl] = useState(null);
+  const [error, setError] = useState('');
 
   const addNumbers = async () => {
     if (!file) return;
     setLoading(true);
+    setError('');
 
     try {
       const buffer = await file.arrayBuffer();
@@ -48,7 +50,7 @@ export default function PDFPageNumber() {
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
       setResultUrl(URL.createObjectURL(blob));
     } catch (err) {
-      alert(`Error adding numbers: ${err.message}`);
+      setError(`Error adding numbers: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -90,10 +92,12 @@ export default function PDFPageNumber() {
         <button className="btn btn-primary" onClick={addNumbers} disabled={!file || loading}>
           {loading ? 'Numbering Pages...' : 'Add Page Numbers'}
         </button>
-        <button className="btn btn-ghost" onClick={() => { setFile(null); setResultUrl(null); }}>
+        <button className="btn btn-ghost" onClick={() => { setFile(null); setResultUrl(null); setError(''); }}>
           <RotateCcw size={16} /> Reset
         </button>
       </div>
+
+      {error && <div className="notification notification-error" style={{ marginTop: 'var(--space-4)' }}>{error}</div>}
 
       {resultUrl && (
         <div className="tool-result" style={{ textAlign: 'center' }}>

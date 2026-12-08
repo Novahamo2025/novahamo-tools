@@ -33,13 +33,14 @@ export default function WordToPDF() {
     if (!file) return;
     setProcessing(true);
     setError('');
+    let container = null;
     try {
       const bytes = await readFileAsArrayBuffer(file);
       const result = await mammoth.convertToHtml({ arrayBuffer: bytes });
       const html = result.value;
       setHtmlPreview(html);
 
-      const container = document.createElement('div');
+      container = document.createElement('div');
       container.innerHTML = html;
       container.style.cssText = 'position:absolute;left:-9999px;top:-9999px;width:550px;font-family:serif;font-size:12px;line-height:1.5;';
       document.body.appendChild(container);
@@ -93,12 +94,12 @@ export default function WordToPDF() {
         }
       }
 
-      document.body.removeChild(container);
       const blob = doc.output('blob');
       setResultBlob(blob);
     } catch (err) {
       setError('Conversion failed: ' + err.message);
     } finally {
+      if (container && container.parentNode) container.parentNode.removeChild(container);
       setProcessing(false);
     }
   };
@@ -132,11 +133,11 @@ export default function WordToPDF() {
         <span>Complex formatting, tables, and embedded images may not render perfectly in the PDF.</span>
       </div>
 
-      <div className="upload-area" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); handleFile(e); }}>
+      <label className="upload-area" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); handleFile(e); }}>
         <Upload size={32} />
-        <p>Drag & drop a .docx file here, or click to browse</p>
-        <input type="file" accept=".docx" onChange={handleFile} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }} />
-      </div>
+        <p>Drag &amp; drop a .docx file here, or click to browse</p>
+        <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={handleFile} hidden />
+      </label>
 
       {file && (
         <div className="card">

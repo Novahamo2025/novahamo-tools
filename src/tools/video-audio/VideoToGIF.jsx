@@ -2,7 +2,8 @@ import { useState, useRef, useEffect } from 'react';
 import { Download, Film, RotateCcw, AlertCircle, Play, Pause } from 'lucide-react';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
-import { formatDuration, formatFileSize } from '../../utils/formatters';
+import { seekVideo } from '../../utils/videoProcessor';
+import { encodeFramesToGif } from '../../utils/gifEncoder';
 
 export default function VideoToGIF() {
   const [file, setFile] = useState(null);
@@ -12,6 +13,7 @@ export default function VideoToGIF() {
   const [clipLength, setClipLength] = useState(3); // 3 seconds clip
   const [fps, setFps] = useState(10);
   const [frames, setFrames] = useState([]);
+  const [gifUrl, setGifUrl] = useState(null);
   const [processing, setProcessing] = useState(false);
   const [currentFrameIdx, setCurrentFrameIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -20,11 +22,17 @@ export default function VideoToGIF() {
   const videoRef = useRef(null);
   const animIntervalRef = useRef(null);
 
+  useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl); }, [videoUrl]);
+  useEffect(() => () => { if (gifUrl) URL.revokeObjectURL(gifUrl); }, [gifUrl]);
+
   const handleFile = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    if (gifUrl) URL.revokeObjectURL(gifUrl);
     setFile(f);
     setFrames([]);
+    setGifUrl(null);
     setError(null);
     setVideoUrl(URL.createObjectURL(f));
   };
@@ -41,37 +49,48 @@ export default function VideoToGIF() {
     if (!videoRef.current || duration <= 0) return;
     setProcessing(true);
     setFrames([]);
+    if (gifUrl) {
+      URL.revokeObjectURL(gifUrl);
+      setGifUrl(null);
+    }
     setError(null);
 
-    const video = videoRef.current;
-    const canvas = document.createElement('canvas');
-    const targetWidth = Math.min(480, video.videoWidth || 480);
-    const targetHeight = Math.round(targetWidth * ((video.videoHeight || 360) / (video.videoWidth || 480)));
-    canvas.width = targetWidth;
-    canvas.height = targetHeight;
-    const ctx = canvas.getContext('2d');
+    try {
+      const video = videoRef.current;
+      const canvas = document.createElement('canvas');
+      const targetWidth = Math.min(400, video.videoWidth || 400);
+      const targetHeight = Math.max(1, Math.round(targetWidth * ((video.videoHeight || 300) / (video.videoWidth || 400))));
+      canvas.width = targetWidth;
+      canvas.height = targetHeight;
+      const ctx = canvas.getContext('2d');
 
-    const totalFrames = Math.round(clipLength * fps);
-    const frameInterval = clipLength / totalFrames;
-    const extracted = [];
+      const totalFrames = Math.round(clipLength * fps);
+      const frameInterval = clipLength / totalFrames;
+      const extracted = [];
+      const rawFrames = [];
 
-    for (let i = 0; i < totalFrames; i++) {
-      const seekTime = startTime + i * frameInterval;
-      if (seekTime > duration) break;
+      for (let i = 0; i < totalFrames; i++) {
+        const seekTime = startTime + i * frameInterval;
+        if (seekTime > duration) break;
 
-      await new Promise((resolve) => {
-        video.currentTime = seekTime;
-        video.onseeked = () => {
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          extracted.push(canvas.toDataURL('image/png', 0.85));
-          resolve();
-        };
-      });
+        await seekVideo(video, seekTime);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        extracted.push(canvas.toDataURL('image/png', 0.85));
+        rawFrames.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+      }
+
+      if (rawFrames.length > 0) {
+        const gifBlob = encodeFramesToGif(rawFrames, canvas.width, canvas.height, Math.round(1000 / fps));
+        setGifUrl(URL.createObjectURL(gifBlob));
+      }
+
+      setFrames(extracted);
+      setCurrentFrameIdx(0);
+    } catch (err) {
+      setError(err.message || 'Failed to generate animated GIF.');
+    } finally {
+      setProcessing(false);
     }
-
-    setFrames(extracted);
-    setCurrentFrameIdx(0);
-    setProcessing(false);
   };
 
   useEffect(() => {
@@ -97,9 +116,12 @@ export default function VideoToGIF() {
   };
 
   const handleReset = () => {
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    if (gifUrl) URL.revokeObjectURL(gifUrl);
     setFile(null);
     setVideoUrl(null);
     setFrames([]);
+    setGifUrl(null);
     setCurrentFrameIdx(0);
     setError(null);
   };
@@ -199,9 +221,18 @@ export default function VideoToGIF() {
               </button>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 'var(--space-3)', justifyContent: 'center' }}>
-            <button className="btn btn-primary" onClick={handleDownloadAllFrames}>
-              <Download size={16} /> Download Animation Frame Pack (ZIP)
+          <div style={{ display: 'flex', gap: 'var(--space-3)', justifyContent: 'center', flexWrap: 'wrap' }}>
+            {gifUrl && (
+              <a
+                href={gifUrl}
+                download={`${file ? file.name.replace(/\.[^/.]+$/, '') : 'animation'}.gif`}
+                className="btn btn-primary"
+              >
+                <Download size={16} /> Download Animated GIF
+              </a>
+            )}
+            <button className="btn btn-secondary" onClick={handleDownloadAllFrames}>
+              <Download size={16} /> Download Frames (ZIP)
             </button>
             <a
               href={frames[0]}

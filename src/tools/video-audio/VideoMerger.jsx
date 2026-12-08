@@ -1,6 +1,7 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Download, Layers, RotateCcw, Trash2, ArrowUp, ArrowDown, AlertCircle } from 'lucide-react';
 import { formatDuration, formatFileSize } from '../../utils/formatters';
+import { getSupportedVideoMimeType } from '../../utils/videoProcessor';
 
 export default function VideoMerger() {
   const [files, setFiles] = useState([]);
@@ -11,6 +12,8 @@ export default function VideoMerger() {
   const [error, setError] = useState(null);
 
   const videoRef = useRef(null);
+
+  useEffect(() => () => { if (outputUrl) URL.revokeObjectURL(outputUrl); }, [outputUrl]);
 
   const handleFiles = (e) => {
     const selected = Array.from(e.target.files || []);
@@ -48,6 +51,10 @@ export default function VideoMerger() {
       setError('Please select at least 2 video files to combine.');
       return;
     }
+    if (typeof MediaRecorder === 'undefined') {
+      setError('MediaRecorder is not supported in this browser.');
+      return;
+    }
 
     setProcessing(true);
     setCurrentFileIdx(0);
@@ -58,7 +65,7 @@ export default function VideoMerger() {
     canvas.height = 720;
     const ctx = canvas.getContext('2d');
 
-    const mimeType = 'video/webm';
+    const mimeType = getSupportedVideoMimeType('webm');
     const stream = canvas.captureStream(30);
     const recordedChunks = [];
     const mediaRecorder = new MediaRecorder(stream, { mimeType });
@@ -67,52 +74,72 @@ export default function VideoMerger() {
       if (e.data && e.data.size > 0) recordedChunks.push(e.data);
     };
 
-    mediaRecorder.onstop = () => {
-      const blob = new Blob(recordedChunks, { type: mimeType });
-      setOutputSize(blob.size);
-      setOutputUrl(URL.createObjectURL(blob));
-      setProcessing(false);
-    };
+    const stopPromise = new Promise((resolve) => {
+      mediaRecorder.onstop = () => {
+        stream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
+        const blob = new Blob(recordedChunks, { type: mimeType });
+        resolve(blob);
+      };
+    });
 
-    mediaRecorder.start();
+    mediaRecorder.start(100);
 
-    // Play each video sequentially
-    for (let i = 0; i < files.length; i++) {
-      setCurrentFileIdx(i);
-      const file = files[i];
-      const video = document.createElement('video');
-      video.muted = true;
-      video.src = URL.createObjectURL(file);
+    try {
+      for (let i = 0; i < files.length; i++) {
+        setCurrentFileIdx(i);
+        const file = files[i];
+        const video = document.createElement('video');
+        video.muted = true;
+        video.playsInline = true;
+        const srcUrl = URL.createObjectURL(file);
+        video.src = srcUrl;
 
-      await new Promise((resolve) => {
-        video.onloadeddata = () => resolve();
-      });
+        await new Promise((resolve, reject) => {
+          video.onloadeddata = () => resolve();
+          video.onerror = () => reject(new Error(`Could not load video "${file.name}".`));
+        });
 
-      await new Promise((resolve) => {
-        video.play();
-        const interval = setInterval(() => {
-          if (video.ended || video.paused) {
-            clearInterval(interval);
-            resolve();
-          } else {
+        await video.play();
+
+        await new Promise((resolve) => {
+          let rafId = null;
+          const step = () => {
+            if (video.ended || video.paused) {
+              if (rafId) cancelAnimationFrame(rafId);
+              resolve();
+              return;
+            }
             ctx.fillStyle = '#000000';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
-            // Draw centered maintaining aspect ratio
             const vw = video.videoWidth || 1280;
             const vh = video.videoHeight || 720;
-            const hRatio = canvas.width / vw;
-            const vRatio = canvas.height / vh;
-            const ratio = Math.min(hRatio, vRatio);
-            const centerShift_x = (canvas.width - vw * ratio) / 2;
-            const centerShift_y = (canvas.height - vh * ratio) / 2;
-            ctx.drawImage(video, 0, 0, vw, vh, centerShift_x, centerShift_y, vw * ratio, vh * ratio);
-          }
-        }, 1000 / 30);
-      });
-    }
+            const ratio = Math.min(canvas.width / vw, canvas.height / vh);
+            const centerShiftX = (canvas.width - vw * ratio) / 2;
+            const centerShiftY = (canvas.height - vh * ratio) / 2;
+            ctx.drawImage(video, 0, 0, vw, vh, centerShiftX, centerShiftY, vw * ratio, vh * ratio);
+            rafId = requestAnimationFrame(step);
+          };
+          rafId = requestAnimationFrame(step);
+        });
 
-    if (mediaRecorder.state === 'recording') {
-      mediaRecorder.stop();
+        video.pause();
+        URL.revokeObjectURL(srcUrl);
+      }
+
+      if (mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+      }
+      const blob = await stopPromise;
+      if (outputUrl) URL.revokeObjectURL(outputUrl);
+      setOutputSize(blob.size);
+      setOutputUrl(URL.createObjectURL(blob));
+    } catch (err) {
+      if (mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+      }
+      setError(err.message || 'Failed to merge video files.');
+    } finally {
+      setProcessing(false);
     }
   };
 
